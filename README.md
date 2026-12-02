@@ -1,341 +1,415 @@
-# 🌍 AI Travel Agent (`travel-ai`)
+# Wayfarer AI
 
-> Production-oriented AI travel agent with LangGraph orchestration, DAG-based planning, concurrent task execution, fault-tolerant API integrations, and LLM fallback reasoning.
+**Agentic AI Travel Planner with LangGraph, MCP, and Dependency-Aware Task Execution**
 
 [![Python](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](https://www.python.org/)
-[![LangGraph](https://img.shields.io/badge/Orchestration-LangGraph-orange.svg)](https://github.com/langchain-ai/langgraph)
-[![Pydantic](https://img.shields.io/badge/Validation-Pydantic_v2-red.svg)](https://docs.pydantic.dev/)
-[![Tests](https://img.shields.io/badge/Tests-39%20Passing-brightgreen.svg)](#-testing)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688.svg)](https://fastapi.tiangolo.com/)
+[![LangGraph](https://img.shields.io/badge/LangGraph-1.2%2B-orange.svg)](https://github.com/langchain-ai/langgraph)
+[![Pydantic](https://img.shields.io/badge/Pydantic-v2-E92063.svg)](https://docs.pydantic.dev/)
+[![Next.js](https://img.shields.io/badge/Next.js-16-black.svg)](https://nextjs.org/)
+[![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-```text
-User Request
-    ↓
-Coordinator (LangGraph)
-    ↓
-Planner (DAG Generation)
-    ↓
-DAG Validator (DFS Cycle Detection)
-    ↓
-Dependency Scheduler
-    ↓
-Parallel Execution (Dynamic Send)
-    ↓
-Resilience Engine (Retry / Backoff / Cascades)
-    ↓
-State Reconciliation
-    ↓
-Responder (Itinerary Synthesis)
-```
+Wayfarer AI is an end-to-end travel-planning application that combines LLM-based reasoning with deterministic software engineering to generate structured, multi-day travel itineraries using external travel data. Rather than relying on a single-prompt chatbot, it decomposes user requests into a Directed Acyclic Graph (DAG) of tasks, validates dependencies before execution, dispatches independent tasks concurrently via LangGraph, integrates external providers through the Model Context Protocol (MCP) and REST APIs, and computes budgets and rankings deterministically.
 
 ---
 
+## Table of Contents
 
-## 💡 Why This Project?
-
-Building reliable LLM agents for complex, multi-step real-world tasks (like travel itinerary generation) reveals core software engineering challenges that single-prompt chatbots cannot solve:
-
-1. **Non-deterministic Planning**: LLMs hallucinate dependencies, repeat completed work, or create circular prerequisite loops if left unconstrained.
-2. **Sequential Bottlenecks**: Independent tasks (fetching weather, searching flights, discovering hotels, checking exchange rates) block execution if executed serially.
-3. **Network & API Volatility**: Real-world external APIs experience rate limits (HTTP 429), transient server hiccups (HTTP 5xx), and network timeouts that require resilient retry policies with backoff and jitter.
-4. **Cascading Failure Modes**: If an essential prerequisite fails (e.g. flight lookup fails permanently), downstream dependent tasks (e.g. hotel booking matching arrival time) must be cleanly failed or replanned without deadlocking the execution engine.
-
-This project addresses these challenges by combining **LangGraph** orchestration, **DAG-based task decomposition**, **dynamic `Send()` concurrency**, **Pydantic v2 validation**, **typed HTTP exception classification**, and **deterministic state reconciliation**.
+- [Problem Statement](#problem-statement)
+- [Key Engineering Features](#key-engineering-features)
+- [System Architecture](#system-architecture)
+- [LangGraph Orchestration Workflow](#langgraph-orchestration-workflow)
+- [Model Context Protocol (MCP) Architecture](#model-context-protocol-mcp-architecture)
+- [External Data Providers](#external-data-providers)
+- [Core Algorithms and Engineering Decisions](#core-algorithms-and-engineering-decisions)
+- [Backend Architecture](#backend-architecture)
+- [Frontend Architecture](#frontend-architecture)
+- [Memory and State Management](#memory-and-state-management)
+- [Reliability and Error Handling](#reliability-and-error-handling)
+- [Technology Stack](#technology-stack)
+- [Repository Structure](#repository-structure)
+- [Installation and Local Execution](#installation-and-local-execution)
+- [Testing](#testing)
+- [Limitations and Future Improvements](#limitations-and-future-improvements)
 
 ---
 
-## 🏗️ Architecture
+## Problem Statement
 
-The system coordinates a hierarchical LangGraph architecture composed of a root **Coordinator Graph** and two dedicated subgraphs: **Planning Subgraph** and **Task Execution Subgraph**.
+Traditional travel planning requires users to manually coordinate across disconnected platforms for flights, accommodations, attractions, weather forecasts, local routing, and expense estimation.
 
-<p align="center">
-  <img src="graph.png" alt="LangGraph Architecture X-Ray" width="850"/>
-</p>
+A basic single-prompt LLM chatbot is insufficient for this workflow because:
+- **LLM Hallucinations:** Language models fabricate flight numbers, hotel prices, and arithmetic totals when not grounded in external data.
+- **Volatile External Data:** Flight fares, schedules, and weather conditions change continuously and cannot be answered from static training weights.
+- **Multi-Step Dependencies:** Planning requires respecting prerequisites (e.g., resolving destination coordinates before fetching weather or routing).
+- **Sequential Bottlenecks:** Independent lookups (flights, hotels, attractions, weather) waste latency if executed serially.
+- **Provider Failures:** External APIs and scrapers experience timeouts, rate limits (HTTP 429), and transient server errors (HTTP 5xx).
+- **Deterministic Math:** Ranking trade-offs and multi-category budget breakdowns require exact arithmetic rather than probabilistic text generation.
+
+Wayfarer AI addresses these challenges by pairing LangGraph-based task orchestration with deterministic validation, normalization, ranking, and budgeting modules.
+
+---
+
+## Key Engineering Features
+
+### Agentic Orchestration
+- **Hierarchical StateGraph:** A root `CoordinatorAgent` graph orchestrates a dedicated `planner_subgraph` and `execution_subgraph`.
+- **Plan-and-Execute Pattern:** Separates upfront task decomposition from parallel tool execution and final response synthesis.
+- **Dynamic `Send()` Dispatch:** Ready tasks with satisfied prerequisites are dispatched concurrently into isolated execution subgraphs.
+- **State Reducers & Replanning:** Uses custom state reducers (`merge_tasks`) to reconcile parallel task outputs and supports conditional replanning when tasks fail.
+
+### DAG Execution Engine
+- **Pre-Execution Validation:** Runs Depth-First Search (DFS) cycle detection, self-dependency checks, and dependency existence checks before any external API call is made.
+- **Dependency-Aware Scheduling:** Evaluates pending tasks against completed prerequisites and propagates failures to downstream dependents.
+- **Acyclic Task Graph vs. Cyclic Orchestration:** The generated `ExecutionPlan` is strictly validated as a DAG, while the outer LangGraph orchestration graph intentionally contains execution and replanning cycles.
+
+### LLM Engineering
+- **Provider-Agnostic LLM Factory:** Centralized `get_llm()` factory built on LangChain's `init_chat_model` (supporting Groq, OpenAI, and Gemini via environment configuration).
+- **Schema-Guided JSON Planning:** Prompts guide the LLM to emit structured JSON execution plans, which are parsed and validated against Pydantic v2 schemas (`ExecutionPlan`, `Task`).
+- **Same-Provider Model Fallback:** Configured with LangChain `.with_fallbacks()` across Groq-hosted models (`GROQ_FALLBACK_MODELS`) when rate limits or transient errors occur.
+- **Context Summarization:** `ConversationMemory` maintains message history and generates incremental summaries to bound context size.
+
+---
+
+## System Architecture
 
 ```mermaid
 flowchart TD
-    User([User Request]) --> Coord[Coordinator Graph]
-    Coord -->|1. user_request_node| IngestReq[Ingest & Normalize Request]
-    IngestReq -->|2. load_memory_node| LoadMem[Retrieve Memory & Context]
-    LoadMem -->|3. Invoke| PlanSub[Planner Subgraph]
+    User([User]) --> Frontend["Next.js Frontend (React / TypeScript / Zustand)"]
+    Frontend -->|HTTP POST / GET| API["FastAPI REST API (Uvicorn ASGI)"]
+    API -->|Threadpool Offload| Coord["CoordinatorAgent (LangGraph StateGraph)"]
 
-    subgraph Planning Subgraph
-        PlanSub --> BuildPrompt[build_prompt_node]
-        BuildPrompt --> QueryLLM[query_llm_node]
-        QueryLLM --> ParseMap[parse_and_map_node]
-    end
+    Coord <--> Mem["ConversationMemory & MemorySaver Checkpointer"]
+    Coord --> Planner["Planner Subgraph (LLM + Schema-Guided JSON)"]
+    Planner -->|ExecutionPlan| Validator["DAG Validator (DFS Cycle Detection)"]
 
-    ParseMap -->|ExecutionPlan| PlanVal[plan_validator_node]
+    Validator -->|Invalid DAG| Planner
+    Validator -->|Valid DAG| Scheduler["Dependency Scheduler"]
 
-    PlanVal -->|Cycle / Invalid Deps| PlanSub
-    PlanVal -->|Valid DAG| Sched[scheduler_node]
+    Scheduler -->|Dynamic Send| Exec["Execution Subgraph"]
+    Exec --> Router["ExecutorRouter"]
 
-    Sched -->|Evaluate Ready Tasks| Dispatch{Ready Tasks?}
-    Dispatch -->|Yield Dynamic Tasks via Send| ExecSub[Task Execution Subgraph]
+    Router -->|Registered Tool| ToolExec["ToolExecutor (app/tools/*)"]
+    Router -->|Unmapped Task| LLMExec["LLMExecutor (Fallback Reasoning)"]
 
-    subgraph Task Execution Subgraph
-        ExecSub --> ValTask[validate_task_node]
-        ValTask --> RunExec[run_executor_node]
-        RunExec --> ExecRouter[ExecutorRouter]
+    ToolExec --> Workers["Specialist Workers (FlightAgent, Services)"]
+    Workers --> MCP["MCP Integrations (Fli, HasData, OctoTrip, Apify)"]
+    Workers --> REST["REST Services (Geoapify, Open-Meteo, Frankfurter)"]
 
-        ExecRouter -->|Registered Tool| ToolExec[Tool Executor]
-        ExecRouter -->|Unmapped Task| LLMExec[LLM Reasoning Executor]
+    Exec -->|State Delta| Scheduler
+    Scheduler -->|Retry / Replan| Planner
+    Scheduler -->|All Tasks Done| Responder["ResponseAgent (Itinerary Synthesis)"]
 
-        ToolExec -->|Transient Error: 5xx / 429 / Timeout| Backoff[retry_backoff_node]
-        Backoff -->|Exponential Delay + Jitter| RunExec
-        ToolExec -->|Success or Permanent Error| ExecDone([Complete Subgraph])
-    end
-
-    ExecDone -->|State Delta| Sched
-    Dispatch -->|All Tasks Done / Fail Fast| Resp[responder_node]
-
-    Resp -->|Synthesize Itinerary| UpdateMem[update_memory_node]
-    UpdateMem --> FinalOut([Formatted Response])
+    Responder --> Extractor["Structured Trip Extractor (trip_extractor.py)"]
+    Extractor --> Budget["Deterministic 6-Category Budget Engine"]
+    Budget --> API
+    API -->|TripResponse / ChatApiResponse| Frontend
 ```
 
 ---
 
-## ⚡ Key Engineering Features
+## LangGraph Orchestration Workflow
 
-- **DAG-Based Task Planning**: Decomposes user goals into an executable Directed Acyclic Graph with explicit `depends_on` prerequisite relationships and execution priorities.
-- **LangGraph Dynamic Concurrency via `Send()`**: Instead of executing tasks in a static linear chain, the scheduler dynamically dispatches ready tasks concurrently into parallel isolated execution subgraphs via LangGraph's native `Send()` API.
-- **Pre-Execution DAG Validation**: Depth-First Search (DFS) detects circular dependencies ($O(V + E)$), catches self-referential tasks, verifies dependency target existence, and validates tool argument schemas before any task runs.
-- **Resilience Engine with Exponential Backoff & Jitter**: Concrete exception classifier inspects HTTP status codes and transport errors:
-  - **Retryable**: `httpx.TimeoutException`, `httpx.NetworkError`, HTTP `429` (Rate Limited), HTTP `500, 502, 503, 504`.
-  - **Permanent**: HTTP `400, 401, 403, 404`, Pydantic `ValidationError`, `ValueError`, `KeyError`.
-  - **Backoff Formula**: $\min(\text{max\_delay}, \text{base\_delay} \times 2^{\text{attempt}-1}) + \text{uniform}(\text{jitter\_min}, \text{jitter\_max})$.
-- **Recursive Failure Cascades**: When a task encounters a permanent failure, the scheduler recursively identifies all downstream dependents and marks them `FAILED` with `failure_type="dependency"`, preventing blocked deadlocks.
-- **Replanning & State Reconciliation**: When replanning occurs, previously executed task outputs and global IDs are preserved (`merged_tasks = {**execution_plan.tasks, **new_tasks}`), and new tasks receive sequential IDs starting from `max_existing_id + 1`.
-- **Integrated Tool Registry**: Connects six external data sources wrapped in LangChain `@tool` interfaces with domain validation:
-  - **Flights**: AviationStack API
-  - **Weather**: WeatherAPI.com
-  - **Places & Attractions**: Geoapify Places API
-  - **Hotels**: Geoapify Accommodation API
-  - **Routing & Maps**: Geoapify Routing API
-  - **Currency**: Frankfurter Exchange Rates API
-- **LLM Fallback Reasoning**: Any task without a matching external tool is routed to `LLMExecutor` via standard LangChain LCEL chains with `temperature = 0.0`.
-- **State Checkpointing**: Memory checkpointer (`MemorySaver`) maintains session state, message history, and sliding window summaries across multi-turn interactions.
+The root `CoordinatorAgent` (`app/agents/coordinator_agent.py`) compiles a `StateGraph` over `TravelAgentState` with the following node transitions:
 
----
+```mermaid
+flowchart TD
+    START((START)) --> user_request
+    user_request --> load_memory
+    load_memory --> planner["planner (Planner Subgraph)"]
+    planner --> plan_validator
 
-## 📋 Example Execution Flow
+    plan_validator -->|Valid DAG| scheduler
+    plan_validator -->|Invalid / Cycle Detected| planner
 
-```text
-User: Create a 5-day budget-friendly tour plan for Bengaluru starting from Kolkata.
+    scheduler -->|Ready Tasks via Send| execute_task["execute_task (Execution Subgraph)"]
+    execute_task -->|Task Result / State Delta| scheduler
 
---- Planner / Scheduler Progress ---
-[ProgressEvent] Task 1 [Worker 1]: "Convert budget from INR to USD" -> RUNNING
-[ProgressEvent] Task 2 [Worker 2]: "Search flights from CCU to BLR" -> RUNNING
-[ProgressEvent] Task 3 [Worker 3]: "Get current weather for Bengaluru" -> RUNNING
-[ProgressEvent] Task 1 [Worker 1]: "Convert budget from INR to USD" -> COMPLETED (0.24s)
-[ProgressEvent] Task 3 [Worker 3]: "Get current weather for Bengaluru" -> COMPLETED (0.58s)
-[ProgressEvent] Task 2 [Worker 2]: "Search flights from CCU to BLR" -> COMPLETED (1.12s)
-[ProgressEvent] Task 4 [Worker 4]: "Search hotels in Bengaluru" -> RUNNING (depends on Task 1, 2)
-[ProgressEvent] Task 4 [Worker 4]: "Search hotels in Bengaluru" -> COMPLETED (0.82s)
-[ProgressEvent] Task 5 [Worker 5]: "Draft 5-day itinerary" -> RUNNING (LLM Reasoning Fallback)
-[ProgressEvent] Task 5 [Worker 5]: "Draft 5-day itinerary" -> COMPLETED (1.45s)
+    scheduler -->|Task Failed & Replan Allowed| planner
+    scheduler -->|All Tasks Complete / Replan Limit| responder
 
---- Final Response ---
-## 5-Day Bengaluru Itinerary
-...
+    responder --> update_memory
+    update_memory --> END((END))
 ```
 
+- **Execution Subgraph (`app/agents/execution_subgraph.py`):** Wraps each dispatched task with argument validation, `ExecutorRouter` invocation, and `RetryPolicy` exponential backoff with jitter for retryable exceptions.
+
 ---
 
-## 🛠️ Tech Stack
+## Model Context Protocol (MCP) Architecture
 
-| Component | Technology | Purpose |
+Wayfarer AI acts as an **MCP Host**, connecting to both a local MCP server and hosted remote MCP servers via `langchain-mcp-adapters` (`MultiServerMCPClient`) over **Streamable HTTP** transport.
+
+- **Centralized Management:** `RemoteMCPClientManager` (`app/mcp/remote/manager.py`) handles startup tool discovery, tool caching, and execution.
+- **Domain-Level Tool Catalog:** Rather than exposing every raw remote MCP tool directly to the LLM planner, Wayfarer exposes a concise catalog of domain tools (`search_flights`, `search_hotels`, `search_places`, `get_weather_forecast`, `get_current_weather`, `get_travel_route`, `convert_currency`). Specialist workers map domain arguments to provider-specific MCP schemas and normalize responses.
+- **Security & Guardrails:** `app/mcp/remote/permissions.py` defines agent-level tool allowlists (`is_remote_tool_permitted`) and human-confirmation checks (`requires_human_confirmation`) for sensitive operations.
+
+### Configured MCP Servers
+
+| Provider | Transport / Hosting | Role in Wayfarer AI | Status |
+| :--- | :--- | :--- | :--- |
+| **Fli MCP** (`fli_server.py`) | Local Subprocess (FastMCP, Port 8001) | Google Flights retrieval & date fare calendar | **Actively Invoked (Primary)** |
+| **OctoTrip MCP** | Remote Streamable HTTP | Flight search fallback when Fli is unavailable | **Configured Fallback** |
+| **HasData MCP** | Remote Streamable HTTP | Google Hotels property & rate retrieval | **Actively Invoked (Primary)** |
+| **Apify MCP** | Remote Streamable HTTP | City tourism attractions discovery | **Configured / Optional** |
+| **OneBookingOnline (OBO)** | Remote Streamable HTTP | Additional travel booking capabilities | **Configured / Unused by Planner** |
+| **MAQAMI** | Remote Streamable HTTP | Additional travel capabilities | **Configured / Unused by Planner** |
+| **TicketLens** | Remote Streamable HTTP | Event & experience capabilities | **Configured / Unused by Planner** |
+
+---
+
+## External Data Providers
+
+| Travel Capability | Primary Provider | Fallback Provider | Integration Mechanism | Important Limitations |
+| :--- | :--- | :--- | :--- | :--- |
+| **Flights** | Fli MCP (Google Flights) | OctoTrip MCP | Local FastMCP / Remote MCP | Round-trip legs are searched sequentially; no live booking execution. |
+| **Hotels** | HasData MCP (Google Hotels) | Geoapify Places | Remote MCP / REST API | Geoapify fallback returns property metadata only (`live_rates_available: False`), not live room prices. |
+| **Attractions** | Geoapify Places | Apify MCP / Bengaluru Fallback | REST API / Remote MCP | Uses rule-based fame scoring; Bengaluru has a 16-item hardcoded fallback if empty. |
+| **Weather** | Open-Meteo (16-Day) / WeatherAPI | Open-Meteo Climate Archive | REST API | Dates >16 days out use prior-year historical climate data tagged as seasonal forecast, not live predictions. |
+| **Geocoding** | Local Canonical Registry | Geoapify Geocoding | In-memory Dict / REST API | Canonical registry covers key Indian hubs; other locations require Geoapify. |
+| **Routing** | Geoapify Routing | None (3,000-km Sanity Gate) | REST API | Rejects transoceanic driving routes (>3,000 km straight-line) before API dispatch. |
+| **Currency** | Frankfurter API | None | REST API | Uses ECB daily reference rates, not live tick forex; same-currency conversion is not short-circuited. |
+
+---
+
+## Core Algorithms and Engineering Decisions
+
+### 1. DFS Cycle Detection (`app/agents/graph_nodes.py`)
+- **What it does:** Validates the planner's `ExecutionPlan` before execution by checking for self-dependencies, missing target task IDs, and circular prerequisites using Depth-First Search with 3-state visitation tracking.
+- **Complexity:** $O(V + E)$ time and $O(V)$ auxiliary space, where $V$ is the number of tasks and $E$ is the number of dependency edges.
+
+### 2. Multi-Criteria Flight Ranking (`app/agents/flight/normalizer.py`)
+- **What it does:** Ranks normalized flight offers across four dimensions: `cheapest`, `fastest`, `fewest_stops`, and `best_value`.
+- **Scoring Formula:**
+  $$\text{Best Value Score} = 0.55 \cdot p_{\text{norm}} + 0.30 \cdot d_{\text{norm}} + 0.15 \cdot \text{total\_stops}$$
+  where $p_{\text{norm}}$ and $d_{\text{norm}}$ are min-max normalized price and duration values. Lower scores indicate better overall value.
+- **Complexity & Limitations:** $O(n \log n)$ sorting complexity. Uses fixed heuristic weights rather than a trained ML model, making it sensitive to extreme price/duration outliers.
+
+### 3. Attraction Fame Scoring and Deduplication (`app/services/places_service.py`)
+- **What it does:** Filters out non-tourist noise (e.g., roundabouts, offices) via a keyword blacklist, computes an additive fame score (`+60` Wikipedia/Wikidata, `+50` fort/palace/mahal, `+35` museum/lake, `+25` temple/monument, `+20` heritage/historic), and deduplicates variants (e.g., *Amer Fort* vs. *Amber Fort*, *Hawa Mahal* vs. *Palace of the Winds*) using a normalized root-key hash map retaining the highest-scoring entry.
+- **Limitation:** Qualified landmarks are assigned a uniform synthetic `5.0 / 5` display rating rather than external user-review scores.
+
+### 4. Haversine Distance & Sanity Gate (`app/services/maps_service.py`)
+- **What it does:** Computes great-circle distance ($R = 6371.0\text{ km}$) in $O(1)$ time to reject geographically impossible driving routes (e.g., `straight_line_km > 3000.0`) before calling Geoapify. Road-network routing itself is delegated to Geoapify rather than computed locally with Dijkstra or $A^*$.
+
+### 5. Airport and Location Normalization (`app/services/request_normalizer.py`)
+- **What it does:** Resolves city names, historical spellings (e.g., *Bombay* $\to$ `BOM`, *Calcutta* $\to$ `CCU`), co-terminal airports (`BKK`/`DMK`, `JFK`/`EWR`/`LGA`), and known LLM hallucinations (e.g., `UDI` $\to$ `UDR` for Udaipur) in $O(1)$ time using in-memory dictionaries.
+
+### 6. Deterministic Six-Category Budget Engine (`app/services/trip_extractor.py`)
+- **What it does:** Computes a transparent, verifiable budget across six categories: **Flights**, **Hotels**, **Cab & Local Transit**, **Food & Dining**, **Sightseeing & Entry Tickets**, and **Buffer / Miscellaneous & Taxes**. Uses verified provider fares/rates when available and deterministic baseline estimates when providers return no pricing.
+- **Round-Trip Flight Retrieval:** Outbound and return legs are queried and sorted independently ($O(m \log m + n \log n)$) rather than generating an $O(m \times n)$ Cartesian product.
+
+---
+
+## Backend Architecture
+
+The backend is built with **FastAPI** (`app/main.py`) running on **Uvicorn** (ASGI):
+- **Lifespan Management:** `@asynccontextmanager def lifespan` auto-starts the local Fli MCP subprocess on port `8001`, initializes `RemoteMCPClientManager`, and cleans up connections/subprocesses on shutdown.
+- **Threadpool Offloading:** Synchronous `CoordinatorAgent.run_full()` calls are offloaded via `loop.run_in_executor(None, ...)` inside `async def` endpoints (`POST /api/v1/trips`, `GET /api/v1/chat/stream`) or handled by FastAPI's worker threadpool (`POST /api/v1/chat`) to avoid blocking the ASGI event loop.
+- **Observability:** `LatencyProfiler` records per-phase and per-tool execution times; `loguru` provides structured console logging; a global exception handler catches unhandled errors.
+
+### Registered API Endpoints
+
+| Method | Path | Request Schema | Response Schema | Description |
+| :--- | :--- | :--- | :--- | :--- |
+| `GET`, `HEAD` | `/` | — | JSON Dict | Root service status |
+| `GET`, `HEAD` | `/health`, `/api/v1/health` | — | JSON Dict | Liveness probe |
+| `GET`, `HEAD` | `/ready`, `/api/v1/ready` | — | JSON Dict | Readiness probe checking Remote MCP health |
+| `POST` | `/api/v1/trips` | `CreateTripRequest` | `TripResponse` | Generates full itinerary, structured data, and budget |
+| `GET` | `/api/v1/trips` | — | `List[Dict]` | Lists cached trips from `TRIP_STORE` |
+| `GET` | `/api/v1/trips/{trip_id}` | — | `TripResponse` | Retrieves a generated trip by ID (404 if missing) |
+| `POST` | `/api/v1/chat` | `ChatApiRequest` | `ChatApiResponse` | Conversational travel planning endpoint |
+| `GET` | `/api/v1/chat/stream` | Query (`message`, `conversation_id`) | `text/event-stream` | SSE stream emitting `ProgressEvent` updates and final response |
+
+<details>
+<summary>Illustrative Request & Response Example (<code>POST /api/v1/trips</code>)</summary>
+
+**Request:**
+```json
+{
+  "destination": "Jaipur",
+  "origin": "Delhi (DEL)",
+  "budget": 35000,
+  "currency": "INR",
+  "start_date": "2027-01-10",
+  "end_date": "2027-01-12",
+  "days": 3,
+  "travelers": 2,
+  "adults": 2
+}
+```
+
+**Illustrative Response (`200 OK`):**
+```json
+{
+  "trip_id": "trip-a1b2c3d4",
+  "destination": "Jaipur",
+  "origin": "Delhi (DEL)",
+  "budget": 35000.0,
+  "currency": "INR",
+  "days": 3,
+  "travelers": 2,
+  "status": "Verified Plan",
+  "itinerary_markdown": "# 3-Day Jaipur Itinerary...",
+  "structured_data": {
+    "destinations": ["Jaipur"],
+    "budget_breakdown": {
+      "estimated_total": 34200,
+      "is_within_budget": true
+    }
+  }
+}
+```
+</details>
+
+---
+
+## Frontend Architecture
+
+The frontend (`frontend/`) is a **Next.js 16** application using **React 19**, **TypeScript**, **Tailwind CSS v4**, **Zustand** for client state management, **Recharts** for budget visualizations, and **Lucide React** for icons.
+
+- **Core Views:** Structured trip-planning form (`HeroPlanner.tsx`), conversational chat interface, flight and hotel comparison cards, day-by-day itinerary timeline, and interactive 6-category budget breakdown.
+- **Note on Streaming:** While the backend exposes an SSE endpoint (`GET /api/v1/chat/stream`), the current frontend primarily interacts with the REST `POST` endpoints.
+
+---
+
+## Memory and State Management
+
+- **Conversation History:** `ConversationMemory` (`app/memory/conversation_memory.py`) wraps LangChain's `InMemoryChatMessageHistory` and maintains incremental conversation summaries.
+- **Execution State & Checkpointing:** LangGraph's `MemorySaver` (`app/agents/checkpoint_provider.py`) provides process-local, in-memory state checkpointing.
+- **Trip Storage:** Generated trips are stored in a process-local dictionary (`TRIP_STORE` in `app/api/v1/endpoints/trips.py`).
+- **Grounding Model:** Wayfarer AI grounds LLM responses via **real-time tool-based retrieval** rather than vector-database RAG. (Legacy Qdrant/embedding settings exist in `app/core/config.py` and `app/core/embeddings.py` but are inactive.)
+
+---
+
+## Reliability and Error Handling
+
+- **Retry Policy (`app/agents/retry_policy.py`):** Classifies transient failures (HTTP 429, 5xx, network timeouts) and retries with exponential backoff and jitter.
+- **Provider Fallback:** Automatic fallback from Fli MCP to OctoTrip for flights, and from HasData MCP to Geoapify Places for hotels.
+- **Replanning:** Failed tasks propagate to the scheduler, which can trigger the planner subgraph to revise the execution plan up to `max_replan_attempts` (default: 3).
+- **Graceful Degradation:** When external providers return partial or empty results, the deterministic extractor and budget engine synthesize a complete response using clearly labeled fallback estimates.
+
+---
+
+## Technology Stack
+
+| Layer | Technology | Purpose |
 | :--- | :--- | :--- |
-| **Language** | Python 3.11+ | Core runtime |
-| **Orchestration** | LangGraph 1.2+ | StateGraph, subgraphs, dynamic `Send()` branching |
-| **Framework** | LangChain 1.3+ | Tool binding, LCEL prompt templates, message history |
-| **Validation** | Pydantic v2.13+ | Schema validation, type hints, serialization |
-| **HTTP Client** | HTTPX 0.28+ | Synchronous and asynchronous REST API communication |
-| **LLM Provider** | Groq (Llama-3.3-70b-versatile) | Deterministic planning (`temp=0.0`) & synthesis |
-| **Package Manager**| `uv` | Fast dependency resolution, lockfile, and virtualenv |
-| **Testing** | Pytest 9.1+, pytest-asyncio | Deterministic offline unit & integration test suite |
+| **Language** | Python 3.11+ | Core backend runtime |
+| **API Framework** | FastAPI, Uvicorn | REST API, ASGI server, SSE streaming |
+| **Orchestration** | LangGraph, LangChain | Hierarchical StateGraph, subgraphs, dynamic `Send()` |
+| **LLM Providers** | Groq (configurable via `MODEL_NAME`) | Task planning, preference extraction, response synthesis |
+| **Tool Protocol** | MCP SDK (`<2.0`), FastMCP (`<4.0`), `langchain-mcp-adapters` | Local & remote MCP tool discovery and invocation |
+| **Validation** | Pydantic v2 | Request/response schemas and config management |
+| **HTTP & Scraping** | HTTPX, `requests`, `curl-cffi` | External REST clients and Fli Google Flights transport |
+| **Frontend** | Next.js 16, React 19, TypeScript, Tailwind CSS v4 | Interactive web UI |
+| **State & Charts** | Zustand, Recharts, Lucide React | Client state management and budget visualization |
+| **Logging & Testing** | Loguru, pytest, `pytest-asyncio`, `uv` | Structured logging, testing, and package management |
 
 ---
 
-## 📁 Project Structure
+## Repository Structure
 
 ```text
 travel-ai/
 ├── app/
-│   ├── agents/                   # LangGraph StateGraph, subgraphs, nodes & state
-│   │   ├── checkpoint_provider.py # In-memory thread checkpointer (MemorySaver)
-│   │   ├── coordinator_agent.py  # Main Coordinator StateGraph & edge routers
-│   │   ├── execution_subgraph.py # Worker execution subgraph with retry backoff loop
-│   │   ├── executor_router.py    # Routes tasks to ToolExecutor or LLMExecutor
-│   │   ├── graph_nodes.py        # Core nodes: validator, scheduler, memory, responder
-│   │   ├── graph_state.py        # State TypedDict, reducers (merge_plans, merge_tasks)
-│   │   ├── planner_subgraph.py   # Planning pipeline subgraph (build, query, parse)
-│   │   ├── response_agent.py     # Markdown itinerary response compiler
-│   │   └── retry_policy.py       # Exponential backoff, jitter, and exception classifier
-│   │
-│   ├── core/                     # LLM client factory, config & embeddings
-│   │   ├── config.py             # Strongly typed Settings model
-│   │   ├── embeddings.py         # Embeddings client wrapper
-│   │   └── llm.py                # LLM factory with provider fallbacks
-│   │
-│   ├── memory/                   # Conversation history & sliding summary memory
-│   │   └── conversation_memory.py
-│   │
-│   ├── prompts/                  # System prompts & JSON schemas
-│   │   ├── execution_prompt.py
-│   │   ├── planner_prompt.py
-│   │   └── response_prompt.py
-│   │
-│   ├── registry/                 # Tool executor mapping & LLM fallback
-│   │   ├── llm_executor.py
-│   │   ├── tool_executor.py
-│   │   └── tool_registry.py
-│   │
-│   ├── schemas/                  # Pydantic data validation models
-│   │   ├── api/                  # REST API response models
-│   │   │   └── response_models.py
-│   │   └── planner/              # Task, ExecutionPlan, ProgressEvent schemas
-│   │       ├── execution_plan.py
-│   │       ├── planner_response.py
-│   │       ├── progress_event.py
-│   │       └── task.py
-│   │
-│   ├── services/                 # External HTTP clients (AviationStack, Weather, Geoapify)
-│   │   ├── currency_service.py
-│   │   ├── flight_service.py
-│   │   ├── geocoding_service.py
-│   │   ├── maps_service.py
-│   │   ├── places_service.py
-│   │   └── weather_service.py
-│   │
-│   └── tools/                    # Registered LangChain @tool wrappers
-│       ├── currency.py
-│       ├── flights.py
-│       ├── hotels.py
-│       ├── maps.py
-│       ├── places.py
-│       └── weather.py
-│
-├── tests/                        # Deterministic offline unit & integration test suite
-│   ├── conftest.py               # Reusable fixtures & mock objects
-│   ├── test_dag_validation.py    # DFS cycle detection, self-deps, unknown tools
-│   ├── test_resilience.py        # Exception classification, backoff calculation, retry loop
-│   ├── test_scheduler.py         # Dependency waiting, parallel readiness, failure cascades
-│   ├── test_state_reconciliation.py # State reducers, replanning task preservation
-│   └── test_tools.py             # Tool registry, domain input validation, mock execution
-│
-├── main.py                       # Interactive CLI entrypoint
-├── pyproject.toml                # Project configurations, dependencies & dev-tools
-└── uv.lock                       # Cryptographically locked dependency resolutions
+│   ├── main.py                     # FastAPI app bootstrap, lifespan, CORS, exception handler
+│   ├── config.py                   # Configuration re-exports
+│   ├── agents/                     # LangGraph Coordinator, subgraphs, nodes, specialist workers
+│   │   ├── coordinator_agent.py
+│   │   ├── planner_subgraph.py
+│   │   ├── execution_subgraph.py
+│   │   ├── graph_nodes.py
+│   │   ├── flight/                 # FlightAgent & 4-D normalizer/ranker
+│   │   └── accommodation/          # HasData hotel normalizer
+│   ├── api/v1/endpoints/           # REST endpoints (trips.py, chat.py, health.py)
+│   ├── core/                       # Config, LLM factory, LatencyProfiler, observability
+│   ├── mcp/                        # RemoteMCPClientManager, permissions, local fli_server.py
+│   ├── memory/                     # ConversationMemory
+│   ├── prompts/                    # Planner, execution, and response prompt templates
+│   ├── registry/                   # ToolRegistry, ToolExecutor, LLMExecutor
+│   ├── schemas/                    # Pydantic v2 models (API, planner, flight, ToolResult)
+│   ├── services/                   # Geoapify, Open-Meteo, Frankfurter, trip_extractor, normalizer
+│   └── tools/                      # LangChain @tool wrappers
+├── frontend/                       # Next.js 16 + TypeScript + Tailwind CSS application
+├── tests/                          # pytest unit and integration test suite
+├── main.py                         # Interactive CLI entry point
+├── pyproject.toml                  # Python dependencies & pytest config
+├── uv.lock                         # Locked dependency graph
+└── .env.example                    # Environment variable template
 ```
 
 ---
 
-## 🚀 Quick Start
+## Installation and Local Execution
 
-### 1. Prerequisites
-- Python 3.11 or higher
-- [`uv`](https://github.com/astral-sh/uv) (recommended) or standard `pip`
+### Prerequisites
+- **Python 3.11+**
+- **[uv](https://github.com/astral-sh/uv)** (recommended) or `pip`
+- **Node.js 20+** and **pnpm** (for the frontend)
 
-### 2. Installation
-Clone the repository and install dependencies using `uv`:
+### 1. Clone the Repository
 ```bash
 git clone https://github.com/kishormaity/Travel_Agent.git
-cd Travel_Agent/travel-ai
-uv sync
+cd Travel_Agent
 ```
 
-### 3. Environment Configuration
-Copy the example environment file:
+### 2. Backend Setup
 ```bash
+# Install Python dependencies
+uv sync
+
+# Configure environment variables
 cp .env.example .env
 ```
 
-Configure your API keys in `.env`:
+Edit `.env` with your API keys:
 ```ini
-GROQ_API_KEY=your_groq_api_key_here
-WEATHER_API_KEY=your_weatherapi_key_here
-GEOAPIFY_API_KEY=your_geoapify_key_here
-AVIATIONSTACK_API_KEY=your_aviationstack_key_here
-
-MODEL_NAME=llama-3.3-70b-versatile
-TEMPERATURE=0.7
-MAX_TOKENS=1024
+GROQ_API_KEY=your_groq_api_key
+GEOAPIFY_API_KEY=your_geoapify_api_key
+WEATHER_API_KEY=your_weatherapi_key
+# Optional remote MCP keys (fallbacks activate if omitted)
+HASDATA_API_KEY=your_hasdata_api_key
 ```
 
-### 4. Running the Interactive CLI
-Launch the terminal assistant:
+Start the FastAPI backend (auto-starts the local Fli MCP server on port `8001`):
+```bash
+uv run uvicorn app.main:app --reload --port 8000
+```
+The API will be available at `http://127.0.0.1:8000` (interactive Swagger docs at `/docs`).
+
+*(Optional)* Run the interactive CLI mode:
 ```bash
 uv run python main.py
 ```
 
+### 3. Frontend Setup
+```bash
+cd frontend
+pnpm install
+pnpm dev
+```
+The frontend will be available at `http://localhost:3000`.
+
 ---
 
-## 🧪 Testing
+## Testing
 
-The test suite is **100% deterministic, offline, and mock-driven**—no real API keys or external network requests are needed.
+The `tests/` directory includes unit and integration tests covering DAG validation, task scheduling, state reconciliation, retry policies, flight normalization, geographic sanity checks, budget calculation, and API endpoints.
 
-Execute the test suite with verbose output:
+Run the test suite with:
 ```bash
-uv run pytest -v
+uv run pytest
 ```
 
-### Test Coverage Focus Areas:
-- **DAG Cycle Detection**: Validates DFS cycle detection algorithm on cyclic ($A \to B \to A$ and $A \to B \to C \to A$) and linear DAGs.
-- **Structural Integrity**: Rejects self-dependencies ($A \to A$), non-existent dependency IDs, and unknown tools.
-- **Dependency Scheduling**: Verifies that dependent tasks remain in `WAITING` until all parent tasks reach `COMPLETED`.
-- **Concurrent Dispatch**: Confirms multiple independent tasks transition to `READY` simultaneously.
-- **Failure Cascading**: Confirms permanent failures recursively propagate down the dependency tree as `FAILED` with `failure_type="dependency"`.
-- **Resilience & Retry Classification**: Tests concrete HTTP status codes (transient 5xx/429 vs. permanent 4xx) and transport exceptions.
-- **Backoff & Jitter**: Verifies exponential backoff scaling, jitter bounds, and maximum delay clamping.
-- **State Reconciliation**: Validates that replanning preserves historical task results, assigns sequential IDs, and maintains version lineage.
-- **Tool Domain Validation**: Validates handled domain errors (empty queries, invalid amounts) and mock tool execution.
+*Note:* Some tests (such as `test_get_trip_default` in `tests/test_api_endpoints.py`) expect pre-populated state in `TRIP_STORE` and may fail against a fresh in-memory store, while integration tests that hit external services require network access.
 
 ---
 
-## 📐 Detailed Architecture & Concurrency Model
+## Limitations and Future Improvements
 
-### Dynamic Branch Execution via `Send()`
-In standard workflow engines, concurrency is often bounded by static thread pools. In this system:
-1. The **`scheduler_node`** analyzes task dependency states in the active `ExecutionPlan`.
-2. All tasks whose parent prerequisites are satisfied are placed into `scheduler_result.ready_tasks`.
-3. The conditional edge `route_after_scheduler` evaluates the result:
-   ```python
-   if scheduler_result.has_ready_tasks:
-       return [Send("execute_task", {"task_id": t_id, "task": tasks[t_id]}) for t_id in scheduler_result.ready_tasks]
-   ```
-4. LangGraph dynamically spawns parallel execution paths for each `Send()` item.
-5. As tasks complete or fail, their state deltas are collected and merged by the custom StateGraph reducer:
-   ```python
-   def merge_tasks(existing: dict[int, Task], updates: dict[int, Task]) -> dict[int, Task]:
-       merged = dict(existing or {})
-       for task_id, update_task in (updates or {}).items():
-           if task_id in merged:
-               merged[task_id] = merged[task_id].model_copy(update=update_task.model_dump(exclude_unset=True))
-           else:
-               merged[task_id] = update_task
-       return merged
-   ```
-6. The graph loops back to `scheduler_node` until all branches have reconciled.
-
----
-
-## ⚖️ Design Decisions & Trade-offs
-
-1. **StateGraph Subgraphs vs. Single Flat Graph**:
-   - *Decision*: Encapsulate the planning and worker execution pipelines into subgraphs (`planner_subgraph` and `execute_task_subgraph`).
-   - *Rationale*: Isolates task-level retry backoff loops from graph-level replanning cycles, preventing graph state pollution.
-2. **Deterministic Pre-Validation vs. In-Flight Failure**:
-   - *Decision*: Validate DAG cycles and required tool arguments in `plan_validator_node` before dispatching workers.
-   - *Rationale*: Catches hallucinated schemas and circular references before making external API calls, saving latency and API quotas.
-3. **Structured Domain Results vs. Raised Exceptions**:
-   - *Decision*: Handled business responses (e.g. empty search results) return `ToolResult(success=True/False)`. Transient infrastructure failures raise typed exceptions.
-   - *Rationale*: Allows the execution subgraph's resilience engine to retry network glitches without pointlessly retrying valid but empty search queries.
-
----
-
-## 🔮 Future Improvements
-
-- **Distributed Task Queue**: Replace in-memory `Send()` dispatch with a Redis/Celery queue for multi-node worker distribution.
-- **Persistent Checkpointer**: Replace `MemorySaver` with a PostgreSQL/PostgresSaver checkpointer for durable production sessions.
-- **Streaming UI**: Implement server-sent events (SSE) to stream DAG progress events to a React/Next.js frontend.
-
+- **Session-Isolated Memory:** `ConversationMemory` is currently shared on the `CoordinatorAgent` instance; isolating memory per `thread_id` / user session is a priority improvement.
+- **Persistent Storage:** `TRIP_STORE` and `MemorySaver` are process-local and in-memory; migrating to PostgreSQL/Redis will enable durable trip persistence.
+- **Authentication & CORS Hardening:** Adding user authentication, resource ownership checks, and restricting wildcard CORS origins for production deployments.
+- **Frontend SSE Integration:** Connecting the Next.js UI to `GET /api/v1/chat/stream` to display real-time `ProgressEvent` updates.
+- **Geographic Itinerary Optimization:** Replacing index-based attraction chunking with distance-aware clustering or TSP-style route ordering.
