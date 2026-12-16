@@ -46,6 +46,8 @@ def search_flights(
             currency=currency,
             **kwargs,
         )
+        if not res_dict.get("success"):
+            return ToolResult(success=False, data=[], error=res_dict.get("error") or "Flight search failed")
         all_flights = res_dict.get("all_flights", [])
         notice = res_dict.get("notice") or "No flights found matching requested criteria."
         if not all_flights:
@@ -70,6 +72,8 @@ def search_flights(
         currency=currency,
         **kwargs,
     )
+    if not res.success:
+        return ToolResult(success=False, data=[], error=res.error or res.summary or "Flight search failed")
     if not res.flights:
         notice = res.summary or "No flights found matching requested criteria."
         return ToolResult(

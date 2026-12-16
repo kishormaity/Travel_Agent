@@ -251,5 +251,5 @@ class PlacesService:
             logger.error(f"Geoapify Places API network/HTTP error for city '{city}': {error}")
             raise
         except ValueError as val_err:
-            logger.warning(f"Location resolution failed for '{city}': {val_err}")
-            return []
+            logger.warning(f"Invalid places response or location for '{city}': {val_err}")
+            raise

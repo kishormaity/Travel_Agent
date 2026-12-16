@@ -3,7 +3,9 @@ from loguru import logger
 
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph import StateGraph, START, END
-from langgraph.types import Send
+from langgraph.types import Send, Overwrite
+from uuid import uuid4
+from app.schemas.planner.task import TaskStatus
 
 from app.agents.response_agent import ResponseAgent
 from app.core import get_llm
@@ -67,10 +69,13 @@ def route_after_scheduler(state: TravelAgentState):
     # 2. Dynamic Parallel Task Scheduler (concurrency resolution)
     if scheduler_result.has_ready_tasks:
         logger.info(f"Scheduling {len(scheduler_result.ready_tasks)} parallel execution task(s): {scheduler_result.ready_tasks}")
-        return [Send("execute_task", {"task_id": t_id, "task": tasks[t_id]}) for t_id in scheduler_result.ready_tasks]
+        return [Send("execute_task", {
+            "task_id": t_id, "task": tasks[t_id],
+            "request_id": state["execution_plan"].request_id,
+        }) for t_id in scheduler_result.ready_tasks]
         
     # 3. Evaluate failures when no ready tasks remain
-    if scheduler_result.failed_tasks:
+    if any(tid > state["execution_plan"].history_through for tid in scheduler_result.failed_tasks):
         if policy == "fail_fast":
             logger.warning("Fail-fast policy triggered by task failure. Aborting execution loop.")
             return "responder"
@@ -89,6 +94,18 @@ def route_after_scheduler(state: TravelAgentState):
         
     return "responder"
 
+def prepare_replan(state: TravelAgentState) -> dict:
+    """Both recovery edges spend one attempt here after the budget check."""
+    update = {"replan_count": state["replan_count"] + 1}
+    if not state["validation_result"].valid:
+        # A rejected proposal never ran. Keep only actual execution history.
+        plan = state["execution_plan"]
+        history = {i: t for i, t in plan.tasks.items()
+                   if t.status in (TaskStatus.COMPLETED, TaskStatus.FAILED)}
+        update["execution_plan"] = Overwrite(plan.model_copy(update={"tasks": history}))
+    return update
+
+
 class CoordinatorAgent:
     def __init__(self):
         self.llm_client = get_llm()
@@ -103,6 +120,8 @@ class CoordinatorAgent:
         # Define nodes
         builder.add_node("user_request", user_request_node)
         builder.add_node("load_memory", load_memory_node)
+        builder.add_node("prepare_replan", prepare_replan)
+        builder.add_edge("prepare_replan", "planner")
         builder.add_node("planner", planner_subgraph)
         builder.add_node("plan_validator", plan_validator_node)
         builder.add_node("scheduler", scheduler_node)
@@ -121,7 +140,7 @@ class CoordinatorAgent:
             "plan_validator",
             route_after_validator,
             {
-                "planner": "planner",
+                "planner": "prepare_replan",
                 "responder": "responder",
                 "scheduler": "scheduler",
             }
@@ -133,7 +152,7 @@ class CoordinatorAgent:
             route_after_scheduler,
             {
                 "execute_task": "execute_task",
-                "planner": "planner",
+                "planner": "prepare_replan",
                 "responder": "responder",
             }
         )
@@ -164,6 +183,7 @@ class CoordinatorAgent:
         on_progress: Callable[[ProgressEvent], None] = None,
         policy: ExecutionPolicy = ExecutionPolicy.BEST_EFFORT,
         thread_id: str = "session-default",
+        max_replan_attempts: int = 3,
     ) -> dict:
         """Run the travel agent workflow and return full state including execution plan and final response."""
         logger.info(f"Invoking Travel Agent graph for session '{thread_id}'")
@@ -171,9 +191,9 @@ class CoordinatorAgent:
         initial_state = {
             "user_request": user_goal,
             "messages": [],
-            "execution_plan": ExecutionPlan(tasks={}),
+            "execution_plan": Overwrite(ExecutionPlan(request_id=str(uuid4()))),
             "replan_count": 0,
-            "max_replan_attempts": 3,
+            "max_replan_attempts": max_replan_attempts,
             "execution_policy": policy.value if hasattr(policy, "value") else policy,
             "interrupt": None,
             "planner_context": PlannerContext(),

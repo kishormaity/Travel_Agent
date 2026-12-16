@@ -1,11 +1,14 @@
 import pytest
 from fastapi.testclient import TestClient
-from app.main import app
 
 
 @pytest.fixture
-def api_client():
-    return TestClient(app)
+def api_client(offline_attempts, monkeypatch):
+    # Importing the chat router constructs a CoordinatorAgent immediately.
+    from app import main
+    monkeypatch.setattr(main, "_ensure_fli_running", lambda: None)
+    with TestClient(main.app) as client:
+        yield client
 
 
 def test_health_endpoints(api_client):
@@ -47,4 +50,3 @@ def test_trip_extractor_function():
     assert structured["travelers"]["count"] == 3
     assert structured["budget"]["user_budget"] == 90000.0
     assert len(structured["itinerary"]) == 7
-

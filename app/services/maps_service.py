@@ -121,16 +121,6 @@ class MapsService:
                     params=params,
                 )
 
-                if response.status_code != 200:
-                    try:
-                        err_body = response.json()
-                        err_msg = err_body.get("message")
-                        if err_msg:
-                            raise Exception(f"Geoapify API error message: {err_msg}")
-                    except Exception as e:
-                        if "Geoapify API error message" in str(e):
-                            raise e
-
                 response.raise_for_status()
 
                 data = response.json()
@@ -210,12 +200,7 @@ class MapsService:
                 "instructions": instructions,
             }
 
-        except Exception as error:
-            logger.warning(f"Geoapify Routing API gracefully handled error for {origin} -> {destination}: {error}")
-            return {
-                "status": "no_route_found",
-                "origin": origin,
-                "destination": destination,
-                "mode": mode,
-                "message": f"No direct driving route found between '{origin}' and '{destination}'. Recommend checking flight or train options."
-            }
+        except httpx.HTTPStatusError as error:
+            raise RuntimeError(f"Routing failed (HTTP {error.response.status_code})") from error
+        except httpx.RequestError as error:
+            raise RuntimeError("Unable to connect to routing API") from error

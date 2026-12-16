@@ -336,7 +336,7 @@ def scheduler_node(state: TravelAgentState, config: RunnableConfig) -> dict:
     )
     
     return {
-        "execution_plan": ExecutionPlan(tasks=tasks),
+        "execution_plan": ExecutionPlan(request_id=state["execution_plan"].request_id, tasks=tasks),
         "scheduler_result": scheduler_result
     }
 

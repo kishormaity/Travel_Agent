@@ -59,16 +59,6 @@ class CurrencyService:
                     params=params,
                 )
 
-                if response.status_code != 200:
-                    try:
-                        err_body = response.json()
-                        err_msg = err_body.get("message")
-                        if err_msg:
-                            raise Exception(f"Currency API error message: {err_msg}")
-                    except Exception as e:
-                        if "Currency API error message" in str(e):
-                            raise e
-
                 response.raise_for_status()
 
                 data = response.json()
@@ -106,7 +96,7 @@ class CurrencyService:
 
             raise Exception(
                 f"Failed to convert {amount} {from_currency.upper()} to "
-                f"{to_currency.upper()}."
+                f"{to_currency.upper()} (HTTP {error.response.status_code})."
             ) from error
 
         except httpx.RequestError as error:

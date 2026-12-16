@@ -60,7 +60,9 @@ def get_current_weather(
         return ToolResult(success=True, data=data)
     except Exception as e:
         logger.warning(f"[WeatherTool] Error fetching weather for '{city}' (normalized: '{norm_city}'): {e}")
-        return ToolResult(success=False, error=str(e), data={})
+        from app.agents.retry_policy import RetryPolicy
+        return ToolResult(success=False, error=str(e), data={},
+                          metadata={"retryable": RetryPolicy().is_retryable(e)})
 
 
 class WeatherTool:

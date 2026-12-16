@@ -15,9 +15,11 @@ from app.agents.graph_state import (
     ExecutionPlan,
 )
 from app.schemas.planner.task import Task
+from app.schemas.tool_result import ToolResult, valid_tool_output
 
 class TaskExecutionState(TypedDict):
     # Inputs from Parent
+    request_id: str | None
     task_id: int
     task: Task
     
@@ -49,7 +51,7 @@ def validate_task_node(state: TaskExecutionState) -> dict:
         return {
             "attempt": attempt, 
             "pipeline_result": result,
-            "execution_plan": ExecutionPlan(tasks={task.id: failed_task})
+            "execution_plan": ExecutionPlan(request_id=state.get("request_id"), tasks={task.id: failed_task})
         }
         
     return {"attempt": attempt}
@@ -89,6 +91,14 @@ def run_executor_node(state: TaskExecutionState, config: RunnableConfig) -> dict
         # Run tool
         user_request = state.get("user_request") or config["configurable"].get("user_request")
         output = executor_router.execute(task_running, user_request=user_request)
+        if isinstance(output, ToolResult) and not output.success:
+            error = output.error or f"Tool '{task_running.tool_name}' returned success=False"
+            if RetryPolicy.retryable_metadata(output.metadata):
+                raise TimeoutError(error)
+            raise ValueError(error)
+        if not valid_tool_output(task_running.tool_name, output):
+            reason = output.get("error") if isinstance(output, dict) else getattr(output, "error", None)
+            raise ValueError(reason or f"Malformed result for '{task_running.tool_name}'")
         latency = (time.time() - start_time) * 1000.0
         
         # Complete task status updates
@@ -96,6 +106,8 @@ def run_executor_node(state: TaskExecutionState, config: RunnableConfig) -> dict
         completed_task = task_running.model_copy(update={
             "status": TaskStatus.COMPLETED,
             "result": output,
+            "retry_count": attempt - 1,
+            "failure_type": None,
             "error": None,
             "started_at": start_time,
             "finished_at": end_time,
@@ -139,7 +151,7 @@ def run_executor_node(state: TaskExecutionState, config: RunnableConfig) -> dict
             "attempt": attempt,
             "executor_result": exec_result,
             "pipeline_result": pipeline_result,
-            "execution_plan": ExecutionPlan(tasks={task.id: completed_task})
+            "execution_plan": ExecutionPlan(request_id=state.get("request_id"), tasks={task.id: completed_task})
         }
         
     except Exception as e:
@@ -214,7 +226,7 @@ def run_executor_node(state: TaskExecutionState, config: RunnableConfig) -> dict
             "next_delay": next_delay,
             "executor_result": exec_result,
             "pipeline_result": pipeline_result,
-            "execution_plan": ExecutionPlan(tasks={task.id: failed_task})
+            "execution_plan": ExecutionPlan(request_id=state.get("request_id"), tasks={task.id: failed_task})
         }
 
 def retry_backoff_node(state: TaskExecutionState, config: RunnableConfig) -> dict:

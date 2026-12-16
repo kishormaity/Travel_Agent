@@ -273,16 +273,6 @@ class GeocodingService:
             with httpx.Client(timeout=10.0) as client:
                 response = client.get(self.BASE_URL, params=params)
 
-                if response.status_code != 200:
-                    try:
-                        err_body = response.json()
-                        err_msg = err_body.get("message")
-                        if err_msg:
-                            raise Exception(f"Geoapify API error message: {err_msg}")
-                    except Exception as e:
-                        if "Geoapify API error message" in str(e):
-                            raise e
-
                 response.raise_for_status()
                 data = response.json()
 
@@ -340,7 +330,7 @@ class GeocodingService:
 
         except httpx.HTTPStatusError as error:
             logger.error(f"Geoapify Geocoding API Error: {error.response.text}")
-            raise Exception(f"Unable to geocode '{city}'.") from error
+            raise Exception(f"Unable to geocode '{city}' (HTTP {error.response.status_code}).") from error
 
         except httpx.RequestError as error:
             logger.error(error)

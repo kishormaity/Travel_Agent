@@ -731,6 +731,13 @@ class FlightAgent:
                     for f in return_offers:
                         f["is_lowest_price"] = (float(f.get("price") or 0) == min_p)
 
+        legs = [outbound_res]
+        if return_date:
+            legs.append(return_res)
+        errors = [leg.error or leg.summary or "Flight search failed" for leg in legs if not leg.success]
+        if errors:
+            return {"success": False, "error": "; ".join(errors), "all_flights": []}
+
         all_flights = outbound_offers + return_offers
         provider = (outbound_res.data.get("provider") if outbound_res.data else None) or "fli"
         
