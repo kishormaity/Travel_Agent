@@ -46,11 +46,13 @@ def _ensure_fli_running() -> bool:
     try:
         base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
         env = dict(os.environ)
+        env.pop("WAYFARER_SESSION_SECRET", None)
         env["PYTHONPATH"] = f"{base_dir}{os.pathsep}{env.get('PYTHONPATH', '')}"
         subprocess.Popen(
             [sys.executable, "-m", "app.mcp.servers.fli_server"],
             cwd=base_dir,
             env=env,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
         for _ in range(5):
             time.sleep(0.15)
@@ -182,8 +184,10 @@ class FlightAgent:
         mapped_stops: str = self._map_max_stops(kwargs.get("max_stops", "ANY"))
 
         # Real-time search: No caching, always query live providers
-        _ensure_fli_running()
-        remote_mcp_manager.ensure_initialized()
+        # The HTTP lifespan owns discovery. Only standalone callers bootstrap here.
+        if not remote_mcp_manager._initialized:
+            _ensure_fli_running()
+            remote_mcp_manager.ensure_initialized()
 
         all_normalized_offers: List[NormalizedFlightOffer] = []
         raw_response: Any = None
@@ -197,21 +201,9 @@ class FlightAgent:
         # 1. Primary Flight Provider: Fli (Google Flights MCP)
         # ---------------------------------------------------------------------
         fli_tool = next(
-            (name for name in remote_mcp_manager._tools_cache if name.startswith("fli_search_flights") or name == "fli_search_flights" or name == "search_flights"),
+            (name for name in remote_mcp_manager._tools_cache if name == "fli_search_flights" or name == "search_flights"),
             None,
         )
-
-        if not fli_tool:
-            try:
-                if _ensure_fli_running():
-                    remote_mcp_manager._initialized = False
-                    remote_mcp_manager.ensure_initialized()
-                    fli_tool = next(
-                        (name for name in remote_mcp_manager._tools_cache if name.startswith("fli_search_flights") or name == "fli_search_flights" or name == "search_flights"),
-                        None,
-                    )
-            except Exception as e:
-                logger.warning(f"[{self.agent_name}] Could not auto-ensure Fli server: {e}")
 
         if fli_tool:
             logger.info(
@@ -424,7 +416,7 @@ class FlightAgent:
                 logger.warning(f"[{self.agent_name}] Fli MCP unavailable or failed ({fli_error}). Falling back to OctoTrip...")
 
             octotrip_tool = next(
-                (name for name in remote_mcp_manager._tools_cache if "octotrip" in name.lower()),
+                (name for name in remote_mcp_manager._tools_cache if name in {"flight_octotrip_search", "octotrip_search"}),
                 "flight_octotrip_search",
             )
 
@@ -774,7 +766,7 @@ class FlightAgent:
         """Query flight date fare calendar via Fli MCP server."""
         remote_mcp_manager.ensure_initialized()
         fli_tool = next(
-            (name for name in remote_mcp_manager._tools_cache if name.startswith("fli_search_dates") or name == "fli_search_dates" or name == "search_dates"),
+            (name for name in remote_mcp_manager._tools_cache if name == "fli_search_dates" or name == "search_dates"),
             "fli_search_dates",
         )
 

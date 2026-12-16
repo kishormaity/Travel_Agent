@@ -119,6 +119,12 @@ class ConversationMemory:
         """
         return self.chat_history.messages[-max_recent:] if self.chat_history.messages else []
 
+    def trim(self):
+        removed = max(0, len(self.messages) - 24)
+        del self.messages[:removed]
+        self.summarized_up_to = max(0, self.summarized_up_to - removed)
+        self.summary = self.summary[:6000]
+
     def clear(self):
         """
         Clear the conversation history and summary.

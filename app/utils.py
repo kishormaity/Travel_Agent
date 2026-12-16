@@ -137,7 +137,7 @@ def serialize_task_to_dict(task, full_context: bool = False, llm_client: any = N
         "tool_name": task.tool_name,
         "status": task.status.value,
         "result": summarize_result_with_llm(task.result, llm_client=llm_client),
-        "error": task.error,
+        "error": "Tool unavailable" if task.error else None,
     }
     if full_context:
         summary.update({
@@ -146,4 +146,4 @@ def serialize_task_to_dict(task, full_context: bool = False, llm_client: any = N
             "depends_on": task.depends_on,
             "priority": task.priority,
         })
-    return summary
+    return summary

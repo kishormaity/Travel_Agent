@@ -11,7 +11,6 @@ REMOTE_AGENT_TOOL_PERMISSIONS: Dict[str, Set[str]] = {
         "octotrip_search",
         "fli_search_flights",
         "fli_search_dates",
-        "fli_get_booking_options",
         "fli_find_airports",
         "search_flights",
         "search_dates",
@@ -40,7 +39,6 @@ REMOTE_AGENT_TOOL_PERMISSIONS: Dict[str, Set[str]] = {
         "obo_compare_hotels",
         "obo_search_flexible_dates",
         "obo_find_cheapest_weekends",
-        "obo_create_booking_link",
         # HasData MCP Tools (Google Hotels)
         "hasdata_google_travel_hotels_getGoogleHotels",
         "hasdata_hasdata_google_travel_hotels_getGoogleHotels",
@@ -61,6 +59,8 @@ REMOTE_AGENT_TOOL_PERMISSIONS: Dict[str, Set[str]] = {
         "hasdata_hasdata_google_maps_reviews_getMapReviews",
         # Apify MCP Tools (City Tourism Attractions Finder)
         "apify_happitap_city_tourism_attractions_finder",
+        "apify_happitap--city-tourism-attractions-finder",
+        "apify_happitap~city-tourism-attractions-finder",
         "apify_fetch_actor_details",
     },
 }
@@ -77,16 +77,25 @@ SENSITIVE_IRREVERSIBLE_TOOLS: Set[str] = {
 
 def is_remote_tool_permitted(agent_name: str, tool_name: str) -> bool:
     """Verifies if an agent is authorized to invoke a specific remote MCP tool."""
-    allowed = REMOTE_AGENT_TOOL_PERMISSIONS.get(agent_name, set())
-    if tool_name in allowed:
-        return True
-    if agent_name == "flight_agent" and ("octotrip" in tool_name.lower() or "fli" in tool_name.lower()):
-        return True
-    if agent_name == "accommodation_agent" and tool_name.startswith("obo_"):
-        return True
-    if agent_name in ("destination_agent", "places_agent") and "apify" in tool_name.lower():
-        return True
-    return False
+    return (tool_name in REMOTE_AGENT_TOOL_PERMISSIONS.get(agent_name, ())
+            and not requires_human_confirmation(tool_name))
+
+
+# Only equivalent discovery operations may be substituted. Ambiguity fails closed.
+ALIASES = {
+    "search_flights": ("fli_search_flights",),
+    "search_dates": ("fli_search_dates",),
+    "octotrip_search": ("flight_octotrip_search",),
+    "apify_happitap_city_tourism_attractions_finder": (
+        "apify_happitap--city-tourism-attractions-finder",
+        "apify_happitap~city-tourism-attractions-finder",
+    ),
+}
+for names in REMOTE_AGENT_TOOL_PERMISSIONS.values():
+    for name in names:
+        if name.startswith("hasdata_") and not name.startswith("hasdata_hasdata_"):
+            ALIASES[name] = ("hasdata_" + name,)
+            ALIASES["hasdata_" + name] = (name,)
 
 
 def requires_human_confirmation(tool_name: str) -> bool:

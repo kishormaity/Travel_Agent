@@ -1,4 +1,6 @@
 from typing import Callable
+from threading import RLock
+from collections import OrderedDict
 from loguru import logger
 
 from langchain_core.runnables import RunnableConfig
@@ -110,7 +112,9 @@ class CoordinatorAgent:
     def __init__(self):
         self.llm_client = get_llm()
         self.responder = ResponseAgent()
-        self.memory = ConversationMemory()
+        self._lock = RLock()
+        self._local_memory = OrderedDict()
+        self._running = set()
         self.executor_router = ExecutorRouter()
         self.retry_policy = RetryPolicy()
         
@@ -167,6 +171,19 @@ class CoordinatorAgent:
         self.checkpoint_provider = MemoryCheckpointProvider()
         self.graph = builder.compile(checkpointer=self.checkpoint_provider.get_checkpointer())
 
+    def get_memory(self, thread_id: str) -> ConversationMemory:
+        """Trusted in-process CLI callers only. HTTP supplies its own owned memory."""
+        with self._lock:
+            if thread_id not in self._local_memory:
+                if len(self._local_memory) >= 32:
+                    idle = next((k for k in self._local_memory if k not in self._running), None)
+                    if idle is None:
+                        raise RuntimeError("All local conversations busy")
+                    del self._local_memory[idle]
+                self._local_memory[thread_id] = ConversationMemory()
+            self._local_memory.move_to_end(thread_id)
+            return self._local_memory[thread_id]
+
     def run(
         self,
         user_goal: str,
@@ -184,14 +201,16 @@ class CoordinatorAgent:
         policy: ExecutionPolicy = ExecutionPolicy.BEST_EFFORT,
         thread_id: str = "session-default",
         max_replan_attempts: int = 3,
+        memory: ConversationMemory | None = None,
+        request_id: str | None = None,
     ) -> dict:
         """Run the travel agent workflow and return full state including execution plan and final response."""
-        logger.info(f"Invoking Travel Agent graph for session '{thread_id}'")
+        logger.info("Invoking travel graph")
         
         initial_state = {
             "user_request": user_goal,
             "messages": [],
-            "execution_plan": Overwrite(ExecutionPlan(request_id=str(uuid4()))),
+            "execution_plan": Overwrite(ExecutionPlan(request_id=request_id or str(uuid4()))),
             "replan_count": 0,
             "max_replan_attempts": max_replan_attempts,
             "execution_policy": policy.value if hasattr(policy, "value") else policy,
@@ -207,7 +226,6 @@ class CoordinatorAgent:
         config = {
             "configurable": {
                 "thread_id": thread_id,
-                "conversation_memory": self.memory,
                 "llm_client": self.llm_client,
                 "model_name": MODEL_NAME,
                 "response_agent": self.responder,
@@ -218,7 +236,22 @@ class CoordinatorAgent:
             }
         }
         
-        final_state = self.graph.invoke(initial_state, config)
+        with self._lock:
+            if thread_id in self._running:
+                raise RuntimeError("Conversation already executing")
+            memory = memory if memory is not None else self.get_memory(thread_id)
+            self._running.add(thread_id)
+        config["configurable"]["conversation_memory"] = memory
+        try:
+            final_state = self.graph.invoke(initial_state, config)
+        finally:
+            # Only conversational context survives a turn. Do not retain tool snapshots.
+            with self._lock:
+                try:
+                    self.checkpoint_provider.get_checkpointer().delete_thread(thread_id)
+                    memory.trim()
+                finally:
+                    self._running.remove(thread_id)
         return {
             "final_response": final_state.get("final_response", ""),
             "execution_plan": final_state.get("execution_plan"),

@@ -224,13 +224,6 @@ class ResponseAgent:
 
         formatted_response = clean_travel_report_formatting(response.content)
 
-        # Print final response directly to CLI terminal
-        print("\n" + "=" * 70, flush=True)
-        print("📄 FINAL TRAVEL AGENT EXECUTIVE REPORT", flush=True)
-        print("=" * 70, flush=True)
-        print(formatted_response, flush=True)
-        print("=" * 70 + "\n", flush=True)
-
         return formatted_response
 
     def _build_execution_summary(self, execution_plan: ExecutionPlan) -> str:
@@ -279,7 +272,7 @@ class ResponseAgent:
                 "result": res_val,
             }
             if task.error:
-                item["error"] = task.error
+                item["error"] = "Tool unavailable"
             summary.append(item)
 
         return json.dumps(summary, indent=2, default=str)

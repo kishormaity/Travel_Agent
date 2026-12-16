@@ -147,10 +147,14 @@ def parse_and_map_node(state: PlanningPipelineState, config: RunnableConfig) -> 
             cleaned = cleaned[:-3]
         cleaned = cleaned.strip()
         
+        if len(cleaned) > 32768:
+            raise ValueError("Proposal too large")
         data = json.loads(cleaned)
         parsed = PlannerResponse.model_validate(data)
+        if len(parsed.tasks) > 16 or len(parsed.tasks) + len(execution_plan.tasks) > 32:
+            raise ValueError("Plan task limit exceeded")
     except Exception as e:
-        logger.warning(f"Planner response JSON validation failed: {e}. Raw: {llm_response}")
+        logger.warning("Planner response validation failed")
         # Return invalid validation result directly back to parent
         val_result = ValidationResult(
             valid=False,
@@ -294,6 +298,9 @@ def parse_and_map_node(state: PlanningPipelineState, config: RunnableConfig) -> 
 
     if replan_count == 0:
         for missing_city in (dest_cities - places_cities):
+            if len(new_tasks) >= 32:
+                return {"execution_plan": execution_plan, "validation_result": ValidationResult(
+                    valid=False, message="Plan task limit exceeded")}
             next_id = max(new_tasks.keys(), default=0) + 1
             new_tasks[next_id] = Task(
                 id=next_id,

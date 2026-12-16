@@ -13,8 +13,7 @@ from langchain_core.tools import BaseTool
 from app.core.config import settings
 from app.mcp.remote.permissions import (
     is_remote_tool_permitted,
-    requires_human_confirmation,
-    REMOTE_AGENT_TOOL_PERMISSIONS,
+    ALIASES,
 )
 
 
@@ -174,6 +173,7 @@ class RemoteMCPClientManager:
 
             logger.info("Discovering tools from remote hosted MCP servers (Fli, OctoTrip, MAQAMI, TicketLens, OBO, HasData)...")
             self._tools_cache = {}
+            duplicates = set()
 
             # Discover per-server so one unavailable provider (e.g. offline local Fli) does not fail the others
             for server_name, conn in self._client.connections.items():
@@ -183,6 +183,12 @@ class RemoteMCPClientManager:
                         timeout=12.0,
                     )
                     for t in server_tools:
+                        if not t.name.startswith(server_name + "_") or t.name in duplicates:
+                            continue
+                        if t.name in self._tools_cache:
+                            duplicates.add(t.name)
+                            del self._tools_cache[t.name]
+                            continue
                         self._tools_cache[t.name] = t
                     self._provider_status[server_name] = {
                         "status": "connected" if server_tools else "degraded",
@@ -255,61 +261,38 @@ class RemoteMCPClientManager:
         arguments: Dict[str, Any],
         user_confirmed: bool = False,
     ) -> Dict[str, Any]:
-        """
-        Asynchronously invoke a remote MCP tool with security guardrails:
-        1. Agent permission verification
-        2. Human-in-the-loop verification for irreversible operations
-        3. Exception and timeout handling
-        """
-        # 1. Security: Permission check
-        if not is_remote_tool_permitted(agent_name, tool_name):
-            err_msg = f"Security Violation: Agent '{agent_name}' is not authorized to call '{tool_name}'"
-            logger.warning(err_msg)
-            return {"success": False, "error": err_msg, "security_violation": True}
+        """Resolve and authorize one registered read-only operation. Confirmation grants no rights."""
+        denied = {"success": False, "error": "Operation denied", "security_violation": True}
+        candidates = (tool_name, *ALIASES.get(tool_name, ()))
+        matches = [(key, self._tools_cache[key]) for key in candidates if key in self._tools_cache]
+        if len(matches) != 1:
+            return denied
+        canonical, tool = matches[0]
+        if (getattr(tool, "name", canonical) != canonical
+                or not is_remote_tool_permitted(agent_name, canonical)
+                or not is_remote_tool_permitted(agent_name, tool_name)):
+            return denied
 
-        # 2. Security: Human-in-the-loop confirmation check
-        if requires_human_confirmation(tool_name) and not user_confirmed:
-            warning_msg = (
-                f"Confirmation Required: Tool '{tool_name}' performs an irreversible action "
-                "(booking, payment, or cancellation). Explicit user confirmation is required before proceeding."
-            )
-            logger.info(f"[{agent_name}] Blocked unconfirmed execution of sensitive tool '{tool_name}'")
-            return {
-                "success": False,
-                "requires_confirmation": True,
-                "error": warning_msg,
-                "tool_name": tool_name,
-                "arguments": arguments,
-            }
+        try:
+            import json
+            from jsonschema import validators
+            from referencing import Registry
 
-        # 3. Lookup tool
-        tool = self._tools_cache.get(tool_name)
-        if not tool:
-            # Handle potential double prefix from server-side tool names (e.g. hasdata_hasdata_*)
-            if f"hasdata_{tool_name}" in self._tools_cache:
-                tool = self._tools_cache[f"hasdata_{tool_name}"]
-                tool_name = f"hasdata_{tool_name}"
-            elif tool_name.startswith("hasdata_hasdata_") and tool_name[8:] in self._tools_cache:
-                tool = self._tools_cache[tool_name[8:]]
-                tool_name = tool_name[8:]
-            elif "apify" in tool_name.lower() or "happitap" in tool_name.lower():
-                # Flexible lookup for apify city tourism attraction tools
-                for cached_name, cached_tool in self._tools_cache.items():
-                    if "attraction" in cached_name.lower() or "happitap" in cached_name.lower():
-                        tool = cached_tool
-                        tool_name = cached_name
-                        break
+            if not isinstance(arguments, dict) or len(json.dumps(arguments, allow_nan=False)) > 16384:
+                return denied
+            schema = tool.args_schema
+            if isinstance(schema, dict):
+                # An empty registry prevents remote schema resolution.
+                validator = validators.validator_for(schema)
+                validator.check_schema(schema)
+                validator(schema, registry=Registry()).validate(arguments)
+            else:
+                schema.model_validate(arguments, strict=True)
+        except Exception:
+            return {"success": False, "error": "Invalid operation arguments"}
 
-        if not tool:
-            err_msg = f"Remote MCP tool '{tool_name}' not available or provider offline"
-            logger.warning(err_msg)
-            return {"success": False, "error": err_msg}
-
-        # 4. Invoke tool
-        logger.info(f"[{agent_name}] Calling remote MCP tool '{tool_name}'")
         t0 = time.time()
         try:
-            # LangChain BaseTool ainvoke
             result = await tool.ainvoke(arguments)
             duration_ms = (time.time() - t0) * 1000.0
             logger.info(f"[{agent_name}] Remote MCP tool '{tool_name}' completed in {duration_ms:.2f}ms")
@@ -317,7 +300,7 @@ class RemoteMCPClientManager:
         except Exception as e:
             duration_ms = (time.time() - t0) * 1000.0
             logger.error(f"[{agent_name}] Remote MCP tool '{tool_name}' execution error after {duration_ms:.2f}ms: {e}")
-            return {"success": False, "error": str(e), "execution_duration_ms": duration_ms}
+            return {"success": False, "error": "Remote operation failed", "execution_duration_ms": duration_ms}
 
     def execute_tool(
         self,
@@ -347,7 +330,7 @@ class RemoteMCPClientManager:
                 return asyncio.run(self.aexecute_tool(agent_name, tool_name, arguments, user_confirmed))
         except Exception as e:
             logger.error(f"Error in sync execute_tool for '{tool_name}': {e}")
-            return {"success": False, "error": str(e)}
+            return {"success": False, "error": "Remote operation failed"}
 
     def check_health(self) -> Dict[str, Any]:
         """Health status check of remote hosted MCP providers."""

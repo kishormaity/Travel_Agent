@@ -79,6 +79,10 @@ def offline_attempts(monkeypatch, request):
     from app.mcp.remote.manager import RemoteMCPClientManager
 
     attempts = []
+    monkeypatch.setenv("WAYFARER_ENV", "development")
+    monkeypatch.delenv("WAYFARER_SESSION_SECRET", raising=False)
+    monkeypatch.delenv("WAYFARER_ORIGINS", raising=False)
+    # API fixtures patch app.main before entering its lifespan.
 
     def block(owner, name):
         original = getattr(owner, name)
@@ -92,7 +96,9 @@ def offline_attempts(monkeypatch, request):
             raise RuntimeError(f"External operation blocked: {attempts[-1]}")
         monkeypatch.setattr(owner, name, blocked)
 
+    from langchain_mcp_adapters.client import MultiServerMCPClient
     for owner, name in (
+        (MultiServerMCPClient, "get_tools"),
         (httpx.HTTPTransport, "handle_request"),
         (httpx.AsyncHTTPTransport, "handle_async_request"),
         (requests.Session, "send"),
