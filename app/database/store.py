@@ -47,6 +47,9 @@ def load(conn, owner, cid):
     if row is None:
         return None
     memory = ConversationMemory()
+    previous = run(conn, LATEST + "AND c.id=:cid", owner=owner, cid=cid).first()
+    if previous:
+        memory.requirements = previous.snapshot.get("validated_request", {})
     memory.summary, memory.summarized_up_to = row
     types = {"human": HumanMessage, "ai": AIMessage, "system": SystemMessage}
     for item in run(conn, """SELECT * FROM messages WHERE conversation_id=:cid ORDER BY position""", cid=cid):
@@ -91,9 +94,9 @@ LATEST = """SELECT r.snapshot,r.revision,r.created_at FROM conversations c JOIN 
                           ORDER BY revision DESC LIMIT 1) r ON TRUE WHERE c.owner=:owner """
 
 
-def save_trip(conn, owner, cid, response, request, now):
+def save_trip(conn, owner, cid, response, request, now, facts):
     if "trip_id" in response:
-        snapshot = response
+        snapshot = dict(response, original_request=facts, validated_request=facts)
         number = 1
         run(conn, "INSERT INTO trips(id,conversation_id,created_at) VALUES (:tid,:cid,:now)",
             tid=snapshot["trip_id"], cid=cid, now=now)
@@ -106,8 +109,11 @@ def save_trip(conn, owner, cid, response, request, now):
         previous = run(conn, LATEST + "AND c.id=:cid", owner=owner, cid=cid).first()
         if not previous:
             return
-        # Only the original form envelope is retained. The extracted plan is a full replacement.
         snapshot, number = previous.snapshot, previous.revision + 1
+        if facts:
+            snapshot["validated_request"] = facts
+            for key in ("destination","origin","days","travelers","currency","budget"):
+                snapshot[key] = facts[key]
         response["revision_saved"] = True
         snapshot.update(status=response["status"], itinerary_markdown=response["response"], latency={},
                         structured_data={**data, "trip_id":snapshot["trip_id"]})
@@ -137,5 +143,5 @@ def commit(engine, owner, cid, request, memory, response, now, clean):
         if not updated.rowcount:
             return False
         save_memory(conn, cid, memory, utc(now), clean)
-        save_trip(conn, owner, cid, response, request, utc(now))
+        save_trip(conn, owner, cid, response, request, utc(now), clean(memory.requirements))
         return True

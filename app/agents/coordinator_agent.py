@@ -47,10 +47,10 @@ def route_after_validator(state: TravelAgentState):
     
     if val_result and not val_result.valid:
         if val_result.recoverable == Recoverability.RECOVERABLE and replan_count < max_replan_attempts:
-            logger.warning(f"Plan validation failed with recoverable error: {val_result.message}. Returning to planner.")
+            logger.warning(f"Plan validation failed with recoverable error:. Returning to planner.")
             return "planner"
         else:
-            logger.error(f"Plan validation failed with fatal error or max replans reached: {val_result.message}. Aborting.")
+            logger.error(f"Plan validation failed with fatal error or max replans reached:. Aborting.")
             return "responder"
     
     return "scheduler"
@@ -241,10 +241,14 @@ class CoordinatorAgent:
                 raise RuntimeError("Conversation already executing")
             memory = memory if memory is not None else self.get_memory(thread_id)
             self._running.add(thread_id)
+        from app.core.llm import TRACE
+        trace = {"request_id":initial_state["execution_plan"].value.request_id, "attempts":[], "truncated":False}
+        token = TRACE.set(trace)
         config["configurable"]["conversation_memory"] = memory
         try:
             final_state = self.graph.invoke(initial_state, config)
         finally:
+            TRACE.reset(token)
             # Only conversational context survives a turn. Do not retain tool snapshots.
             with self._lock:
                 try:
@@ -252,7 +256,10 @@ class CoordinatorAgent:
                     memory.trim()
                 finally:
                     self._running.remove(thread_id)
+        trace["logical_calls"] = len({a["logical_id"] for a in trace["attempts"]})
+        trace["provider_attempts"] = sum(a["provider"] is not None for a in trace["attempts"])
         return {
+            "model_usage": trace,
             "final_response": final_state.get("final_response", ""),
             "execution_plan": final_state.get("execution_plan"),
             "planner_context": final_state.get("planner_context"),

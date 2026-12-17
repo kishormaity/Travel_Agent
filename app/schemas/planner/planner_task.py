@@ -11,8 +11,9 @@ class PlannerTask(BaseModel):
     It is simply the planner's proposed task.
     """
 
-    description: str = Field(
-        ...,
+    model_config = {"extra":"forbid","strict":True,"str_strip_whitespace":True}
+
+    description: str = Field(min_length=1,max_length=1000,
         description="Description of the task."
     )
 
@@ -31,7 +32,7 @@ class PlannerTask(BaseModel):
         description="List of task IDs (1-indexed integers) this task depends on."
     )
 
-    priority: int = Field(
+    priority: int = Field(ge=1,
         default=1,
         description="Priority of the task (lower is higher priority)."
     )

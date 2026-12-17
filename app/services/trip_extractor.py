@@ -163,15 +163,12 @@ def extract_structured_trip_data(
     if form is not None:
         duration_days = form.days
         origin = form.origin
-        from babel import Locale
-        parts = [p.strip() for p in form.destination.split(",") if p.strip()]
-        countries = {name.casefold() for name in Locale.parse("en").territories.values()}
-        destinations = ([form.destination] if not parts or parts[-1].casefold() in countries | {"uk", "usa"}
-                        else parts)
+        from app.services.requirements import cities_for
+        destinations = cities_for(form.destination) or [form.destination]
         start_date = str(form.start_date or "Day 1")
         end_date = str(form.end_date or f"Day {duration_days}")
         currency, user_budget = form.currency, form.budget
-        group = Occupancy(adults=form.adults, requested_rooms=form.rooms or rooms, children=form.children, infants=form.infants)
+        group = Occupancy(adults=form.adults, requested_rooms=form.rooms, children=form.children, infants=form.infants)
         travelers = form.travelers
 
     # Extract sections from final_response
@@ -253,11 +250,19 @@ def extract_structured_trip_data(
         status = "provider_failure"
     else:
         status = "complete" if "ok" in outcomes else "no_matches"
+    if form and not form.start_date:
+        incomplete.update(("search_flights","search_hotels"))
+    if form and len(destinations)>1:
+        covered = {str(row.get("city","")).casefold() for row in hotels + attractions + weather}
+        if status=="complete" and any(city.casefold() not in covered for city in destinations):
+            status = "partial"
     budget_data = _calculate_budget_breakdown("", user_budget, flights, hotels, travelers,
                                               duration_days, destinations, trip_type, currency, group,
-                                              hotel_requests=searches["search_hotels"],
+                                              hotel_requests=() if form and len(destinations)==1 else searches["search_hotels"],
                                               flight_requests=searches["search_flights"],
-                                              incomplete=incomplete, trip_start=start_date, trip_end=end_date)
+                                              incomplete=incomplete, trip_start=start_date,
+                                              trip_end=(str(form.start_date + timedelta(days=form.days-1))
+                                                        if form and form.start_date else end_date))
     for day in itinerary_days:
         day["provenance"] = "estimated"
     if not roundtrip and duration_days > 1:

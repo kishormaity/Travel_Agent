@@ -57,7 +57,7 @@ def search_hotels(
             if mcp_res.get("success") and mcp_res.get("data"):
                 normalized = normalize_hasdata_hotel_results(
                     raw_response=mcp_res["data"],
-                    city=parts[0],
+                    city=city,
                     country=location["country"],
                     check_in_date=check_in_date,
                     check_out_date=check_out_date,
@@ -88,6 +88,8 @@ def search_hotels(
         adults=adults,
         rooms=rooms,
     )
+    if "," in city:
+        data = [dict(row,city=city,destination_city=city) for row in data]
     return ToolResult(success=True, data=data)
 
 

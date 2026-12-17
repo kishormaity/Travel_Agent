@@ -188,7 +188,8 @@ async def create_trip(payload: CreateTripRequest, request: Request, session=Depe
             itinerary_markdown=text, structured_data=data, latency=data["latency"],
         ).model_dump()
 
-    _, job = await asyncio.to_thread(request.app.state.service.submit, session, None, goal, request.state.request_id, finish)
+    _, job = await asyncio.to_thread(request.app.state.service.submit, session, None, goal, request.state.request_id, finish, None,
+                                     payload.model_dump(mode='json', exclude={'custom_notes'}))
     return await asyncio.shield(asyncio.wrap_future(job))
 
 

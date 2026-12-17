@@ -45,9 +45,8 @@ def _ensure_fli_running() -> bool:
     # Quick spawn with fast check
     try:
         base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-        env = dict(os.environ)
-        env.pop("WAYFARER_SESSION_SECRET", None)
-        env["PYTHONPATH"] = f"{base_dir}{os.pathsep}{env.get('PYTHONPATH', '')}"
+        from app.core.child_env import fli_environment
+        env = fli_environment(base_dir)
         subprocess.Popen(
             [sys.executable, "-m", "app.mcp.servers.fli_server"],
             cwd=base_dir,
@@ -225,7 +224,7 @@ class FlightAgent:
                     tool_name=fli_tool,
                     arguments=fli_args,
                 )
-                logger.info(f"[{self.agent_name}] FULL FLI MCP RAW RESULT: success={fli_res.get('success')}, error={fli_res.get('error')}")
+                logger.info(f"[{self.agent_name}] FLI success={bool(fli_res.get('success'))}")
 
                 if fli_res.get("success"):
                     raw_data = fli_res.get("data")

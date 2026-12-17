@@ -58,6 +58,10 @@ class Synthetic:
         if "complete" in user_goal:
             assert "One" in user_goal or "one" in user_goal
             rows["search_flights"][0].update(fare_scope="group", direction="outbound")
+            if "complete dated" in user_goal:
+                assert "starting 2027-03-01" in user_goal
+                rows["search_flights"][0].update(departure_date="2027-03-01")
+                rows["search_hotels"][0].update(check_in_date="2027-03-01",check_out_date="2027-03-04")
             rows["search_hotels"][0].update(price_per_night=2200, room_scope="all_rooms",
                                              currency="INR", price_source="retrieved")
         if "failure" in user_goal:
@@ -79,7 +83,7 @@ def real_graph():
     from langchain_core.messages import AIMessage
     from langchain_core.runnables import RunnableLambda
 
-    def planner(prompt):
+    def planner(prompt, **kwargs):
         if isinstance(prompt, str):
             return AIMessage(content="{}")
         if "restore-context" in str(prompt):
@@ -92,7 +96,7 @@ def real_graph():
 
     def reply(prompt):
         updated = "restore-context" in prompt[-1].content
-        return AIMessage(content="Revised after restart" if updated else "Original durable plan")
+        return AIMessage(content=json.dumps({"advice":"timing" if updated else "flexibility"}))
 
     def provider(task, **kwargs):
         assert task.tool_name == "search_places"

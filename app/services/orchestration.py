@@ -208,7 +208,7 @@ class Orchestrator:
                           owner=session.owner, cid=cid)
             session.conversations.pop(str(cid), None)
 
-    def submit(self, session, cid, goal, request_id, finish, progress=None):
+    def submit(self, session, cid, goal, request_id, finish, progress=None, requirements=None):
         """Reserve before submission. Only the worker releases a submitted reservation."""
         with self.lock:
             self._check(session)
@@ -246,6 +246,11 @@ class Orchestrator:
 
             def execute():
                 try:
+                    from app.services.requirements import revise
+                    if requirements:
+                        memory.requirements, memory.source = requirements, "explicit"
+                    else:
+                        memory.requirements, memory.source = revise(memory.requirements, goal)
                     result = self.coordinator.run_full(
                         user_goal=goal, thread_id=conversation.id, request_id=request_id,
                         memory=memory, on_progress=progress,
@@ -259,7 +264,7 @@ class Orchestrator:
                     def clean(value):
                         return public_data(value, private)
 
-                    response = clean(finish(result, conversation.id))
+                    response = clean(finish(dict(result, _validated=memory.requirements, _source=memory.source), conversation.id))
                     try:
                         if len(json.dumps(response, allow_nan=False).encode()) > 1_000_000:
                             raise Rejected(502)

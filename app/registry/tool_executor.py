@@ -90,74 +90,8 @@ class ToolExecutor:
         from app.registry.tool_registry import AVAILABLE_TOOLS
 
         arguments = arguments or {}
-        provider_hint = _detect_tool_provider(tool_name, None)
-        logger.info(
-            f"\n{'=' * 75}\n"
-            f"🚀 [TOOL INVOCATION STARTED] -> {tool_name}\n"
-            f"🔌 Provider / MCP: {provider_hint}\n"
-            f"📋 Arguments: {arguments}\n"
-            f"{'=' * 75}"
-        )
-
         tool = AVAILABLE_TOOLS.get(tool_name)
-
         if tool is None:
-            raise ValueError(
-                f"Unknown tool: {tool_name}"
-            )
-
-        try:
-            if hasattr(tool, "invoke"):
-                result = tool.invoke(arguments)
-            else:
-                result = tool(**arguments)
-
-            provider_name = _detect_tool_provider(tool_name, result)
-
-            # Suppress flight and hotel details output in CLI as requested; all other tools continue printing full response
-            suppressed_keywords = ("flight", "hotel", "accommodation")
-            if not any(kw in tool_name.lower() for kw in suppressed_keywords):
-                if tool_name == "search_places" or "place" in tool_name.lower():
-                    # Format as clean numbered destination attraction list in CLI
-                    places_list = result.data if hasattr(result, "data") else (result if isinstance(result, list) else [])
-                    city_name = str(arguments.get("city", "")).strip() or "Destination"
-                    from app.tools.places import format_places_cli_table
-                    cli_table = format_places_cli_table(places_list, city_name, provider=provider_name)
-                    logger.info(
-                        f"\n{'=' * 75}\n"
-                        f"📥 [TOOL INVOCATION RESPONSE] -> {tool_name}\n"
-                        f"🔌 Provider / MCP Invoked: {provider_name}\n"
-                        f"{'-' * 75}\n"
-                        f"{cli_table}\n"
-                        f"{'=' * 75}"
-                    )
-                else:
-                    formatted_response = _format_tool_response_for_cli(result)
-                    logger.info(
-                        f"\n{'=' * 75}\n"
-                        f"📥 [TOOL INVOCATION RESPONSE] -> {tool_name}\n"
-                        f"🔌 Provider / MCP Invoked: {provider_name}\n"
-                        f"{'-' * 75}\n"
-                        f"{formatted_response}\n"
-                        f"{'=' * 75}"
-                    )
-            else:
-                # Flight and hotel details suppressed from CLI printing as requested; acknowledge execution & provider
-                count_str = f" ({len(result.data)} results retrieved)" if hasattr(result, "data") and isinstance(result.data, list) else ""
-                logger.info(
-                    f"\n{'=' * 75}\n"
-                    f"📥 [TOOL INVOCATION RESPONSE] -> {tool_name}{count_str}\n"
-                    f"🔌 Provider / MCP Invoked: {provider_name}\n"
-                    f"ℹ️  [Detailed results table suppressed in CLI as requested]\n"
-                    f"{'=' * 75}"
-                )
-
-            return result
-
-        except Exception as error:
-
-            logger.exception(
-                f"Tool execution failed: {tool_name}"
-            )
-
-            raise error
+            raise ValueError("Unknown tool")
+        logger.info("Invoking registered tool {}", tool_name)
+        return tool.invoke(arguments) if hasattr(tool,"invoke") else tool(**arguments)

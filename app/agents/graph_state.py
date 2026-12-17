@@ -43,12 +43,15 @@ class TravelPreferences(BaseModel):
 
 class TripConstraints(BaseModel):
     max_budget: float | None = None
-    currency: str = "INR"
+    currency: str | None = None
     max_layovers: int | None = None
     latest_arrival: str | None = None
     earliest_departure: str | None = None
 
 class PlannerContext(BaseModel):
+    requirements: dict = Field(default_factory=dict)
+    source: str = "missing"
+    extraction: str = "missing"
     destination: str | None = None
     preferences: TravelPreferences = Field(default_factory=TravelPreferences)
     constraints: TripConstraints = Field(default_factory=TripConstraints)

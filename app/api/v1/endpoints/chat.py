@@ -36,11 +36,14 @@ def start_chat(payload, request, session, progress=None):
         text = result.get("final_response")
         if not text:
             raise Rejected(502)
+        from app.api.v1.endpoints.trips import CreateTripRequest
+        facts = result.get("_validated")
+        form = CreateTripRequest(**facts) if facts else None
         data = extract_structured_trip_data(
             user_goal=payload.message, final_response=text, execution_plan=result.get("execution_plan"),
-            trip_id="trip-" + uuid4().hex,
+            trip_id="trip-" + uuid4().hex, form=form,
         )
-        return {"_save_revision": payload.save_revision, "conversation_id": cid, "response": text, "structured_data": data, "status": data.get("status", "estimated")}
+        return {"_save_revision": payload.save_revision and bool(form) and result.get("_source") != "conflict", "conversation_id": cid, "response": text, "structured_data": data, "status": data.get("status", "estimated")}
 
     return request.app.state.service.submit(
         session, payload.conversation_id, payload.message, request.state.request_id, finish, progress

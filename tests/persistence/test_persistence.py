@@ -292,3 +292,20 @@ def test_initial_write_failure_and_retry(monkeypatch):
             conn.execute(text("ALTER TABLE trip_revisions DROP CONSTRAINT force_failure"))
         plan(c,a)
         assert count(service,"trips") == 1
+
+
+def test_revision_metadata_restart(monkeypatch):
+    with restart(monkeypatch) as (c, service, agent):
+        a=auth(c)
+        first=plan(c,a)
+        path=TRIPS+"/"+first["trip_id"]
+        assert follow(c,a,first,"Change destination to Goa, budget USD 700, 2 adults").json()["revision_saved"]
+    with restart(monkeypatch) as (c, service, agent):
+        assert follow(c,a,first,"Make it 5 days").json()["revision_saved"]
+        current=c.get(path,headers=a).json()
+        assert [current[k] for k in ("destination","days","travelers","currency","budget")]==["Goa",5,2,"USD",700]
+        with service.engine.connect() as conn:
+            snapshot=conn.execute(text("SELECT snapshot FROM trip_revisions ORDER BY revision DESC LIMIT 1")).scalar()
+        assert snapshot["original_request"]["destination"]=="Jaipur"
+        assert snapshot["validated_request"]["destination"]=="Goa"
+        assert not follow(c,a,first,"4 adults and 6 adults").json()["revision_saved"]

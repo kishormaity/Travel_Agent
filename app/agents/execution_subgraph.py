@@ -169,7 +169,7 @@ def run_executor_node(state: TaskExecutionState, config: RunnableConfig) -> dict
             task_status = TaskStatus.FAILED
             next_delay = 0.0
             
-        logger.warning(f"Task {task.id} attempt {attempt} failed: {e}. Retryable: {is_retryable}")
+        logger.warning(f"Task {task.id} attempt {attempt} failed: {type(e).__name__}. Retryable: {is_retryable}")
         
         failure_type = "infrastructure" if is_retryable else "logical"
         end_time = time.time()

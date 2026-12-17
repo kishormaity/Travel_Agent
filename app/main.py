@@ -36,9 +36,8 @@ def _ensure_fli_running():
     logger.info("Starting local Fli Google Flights MCP server on port 8001...")
     try:
         base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        env = dict(os.environ)
-        env.pop("WAYFARER_SESSION_SECRET", None)
-        env["PYTHONPATH"] = f"{base_dir}{os.pathsep}{env.get('PYTHONPATH', '')}"
+        from app.core.child_env import fli_environment
+        env = fli_environment(base_dir)
         _fli_proc = subprocess.Popen(
             [sys.executable, "-m", "app.mcp.servers.fli_server"],
             cwd=base_dir,

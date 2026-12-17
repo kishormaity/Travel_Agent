@@ -45,6 +45,8 @@ KNOWN_AIRPORTS: Dict[str, Tuple[str, str]] = {
     "UDR": ("Udaipur", "India"),
     "JDH": ("Jodhpur", "India"),
     "COK": ("Kochi", "India"),
+    "KCZ": ("Kochi", "Japan"),
+    "CBG": ("Cambridge", "United Kingdom"),
     "VNS": ("Varanasi", "India"),
     "ATQ": ("Amritsar", "India"),
     "SXR": ("Srinagar", "India"),
@@ -265,7 +267,32 @@ def resolve_airport_code(city_or_iata: str, context_hint: Optional[str] = None) 
     cleaned = city_or_iata.strip().upper()
 
     explicit = re.search(r"\(([A-Z]{3})\)$", cleaned)
+    if "," in cleaned:
+        from babel import Locale
+        raw = cleaned[:explicit.start()] if explicit else cleaned
+        parts = [part.strip().casefold() for part in raw.split(",")]
+        countries = {k.casefold():v.casefold() for k,v in Locale.parse("en").territories.items() if len(k)==2}
+        countries.update(uk="united kingdom",usa="united states")
+        country = countries.get(parts[-1],parts[-1])
+        if len(parts)>2 and parts[1:-1] != ["kerala"]:
+            return None
+        if len(parts)>2 and (parts[0],country)!=("kochi","india"):
+            return None
+        match = next((k for k,(name,nation) in KNOWN_AIRPORTS.items()
+                      if name.casefold()==parts[0] and nation.casefold()==country),None)
+        if not match:
+            alias = CITY_TO_AIRPORT.get(parts[0])
+            if alias in KNOWN_AIRPORTS and KNOWN_AIRPORTS[alias][1].casefold()==country:
+                match = alias
+        if explicit and explicit[1]!=match:
+            return None
+        return match
     if explicit:
+        label = cleaned[:explicit.start()].strip()
+        if label and explicit[1] in KNOWN_AIRPORTS:
+            city = KNOWN_AIRPORTS[explicit[1]][0].upper()
+            if label != city and CITY_TO_AIRPORT.get(label.lower()) != explicit[1]:
+                return None
         return explicit[1]
     # GOA is Genoa. A city written as Goa maps to the domestic city default.
     if cleaned == "GOA" and city_or_iata.strip() != "GOA":
