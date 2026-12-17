@@ -1,7 +1,7 @@
 import { create } from "zustand";
-import { TripData, ActiveTabType, ProgressEventPayload } from "../types/trip";
+import { TripSummary, TripData, ActiveTabType, ProgressEventPayload } from "../types/trip";
 import { PublicError } from "../types/trip";
-import { planTripWithApi, followUp, onSessionEnd, revoke } from "../lib/api";
+import { listTrips, getTrip, planTripWithApi, followUp, onSessionEnd, revoke } from "../lib/api";
 
 export interface TripFormState {
   destination: string;
@@ -32,10 +32,17 @@ interface TripStoreState {
   errorMessage: string | null
   conversationId: string | null
   savedTripId: string | null
+  history: TripSummary[]
+  historyError: string | null
+  reading: boolean
+  loadHistory: () => Promise<void>
+  openTrip: (id:string) => Promise<void>
+  closeHistory: () => void
   setActiveTab: (tab: ActiveTabType) => void
   updateFormState: (updates: Partial<TripFormState>) => void
   planTrip: () => Promise<void>
-  chat: (message:string) => Promise<void>
+  updateNotice: string | null
+  chat: (message:string,save?:boolean) => Promise<void>
   cancel: () => void
   endSession: () => Promise<void>
 }
@@ -71,9 +78,42 @@ export function payload(f:TripFormState){
     budget:f.budget,currency:f.currency,trip_type:f.tripType,start_date:f.startDate||null,end_date:end||undefined,
     cabin_class:f.cabinClass,max_stops:f.maxStops,custom_notes:f.notes.trim()||null}
 }
-const empty={trip:null,savedTripId:null,conversationId:null,progress:null,isLoading:false,activeTab:"overview" as const}
+const empty={updateNotice:null,trip:null,savedTripId:null,conversationId:null,progress:null,isLoading:false,activeTab:"overview" as const}
 let active:AbortController|undefined
 export const useTripStore=create<TripStoreState>((set,get)=>{
+  let read:AbortController|undefined
+  function closeHistory(){
+    read?.abort()
+    read=undefined
+    set({reading:false,history:[],historyError:null})
+  }
+  async function retrieve(id?:string){
+    if(active)return
+    read?.abort()
+    const request=new AbortController()
+    read=request
+    const timer=setTimeout(()=>request.abort(),15000)
+    set({reading:true,historyError:null})
+    try{
+      if(id){
+        const result=await getTrip(id,request.signal)
+        if(read!==request)return
+        request.signal.throwIfAborted()
+        set({updateNotice:null,trip:result.structured_data,conversationId:result.conversation_id,savedTripId:result.trip_id,
+          activeTab:"overview",errorMessage:null})
+      }else{
+        const history=await listTrips(request.signal)
+        if(read!==request)return
+        request.signal.throwIfAborted()
+        set({history})
+      }
+    }catch(error){
+      if(read===request)set({historyError:error instanceof PublicError?error.message:"Could not load saved trips. Try again."})
+    }finally{
+      clearTimeout(timer)
+      if(read===request){read=undefined;set({reading:false})}
+    }
+  }
   function cancel(message="Stopped waiting. The server may still be processing this request."){
     if(!active)return
     active.abort()
@@ -81,17 +121,19 @@ export const useTripStore=create<TripStoreState>((set,get)=>{
     set({isLoading:false,progress:null,errorMessage:message})
   }
   onSessionEnd(()=>{
+    closeHistory()
     cancel()
     set({...empty,formState:defaults,errorMessage:"Session ended. Start a new plan."})
   })
-  async function run(message?:string){
+  async function run(message?:string,save=false){
     if(active)return
+    closeHistory()
     const owner=new AbortController()
     active=owner
     const timer=setTimeout(()=>{if(active===owner)cancel("Timed out. The server may still be processing this request.")},120000)
     const {formState,conversationId}=get()
     try{
-      set({isLoading:true,errorMessage:null,progress:null})
+      set({updateNotice:null,isLoading:true,errorMessage:null,progress:null})
       if(message===undefined){
         const body=payload(formState)
         set({trip:null,savedTripId:null,conversationId:null})
@@ -102,9 +144,9 @@ export const useTripStore=create<TripStoreState>((set,get)=>{
         if(!conversationId || !message.trim() || message.length>4000)throw new PublicError("Enter a follow-up of 1–4,000 characters.")
         const res=await followUp(message.trim(),conversationId,owner.signal,p=>{
           if(active===owner)set({progress:p})
-        })
+        },save)
         if(active!==owner)return
-        set({trip:{...res.trip,final_response:res.content}})
+        set({updateNotice:res.saved?"Saved a new trip revision.":"Suggestion only. Your saved trip is unchanged.",trip:{...res.trip,final_response:res.content}})
       }
       set({activeTab:"overview"})
     }catch(error){
@@ -117,9 +159,10 @@ export const useTripStore=create<TripStoreState>((set,get)=>{
       }
     }
   }
-  return {...empty,formState:defaults,errorMessage:null,setActiveTab:activeTab=>set({activeTab}),
+  return {...empty,reading:false,history:[],historyError:null,loadHistory:()=>retrieve(),openTrip:retrieve,closeHistory,
+    formState:defaults,errorMessage:null,setActiveTab:activeTab=>set({activeTab}),
     updateFormState:changes=>set(s=>({formState:{...s.formState,...changes}})),
-    planTrip:()=>run(),chat:message=>run(message),cancel:()=>cancel(),
+    planTrip:()=>run(),chat:(message,save)=>run(message,save),cancel:()=>cancel(),
     endSession:async()=>{try{await revoke()}catch{if(!get().trip)set({errorMessage:"Local session cleared. Server revocation could not be confirmed."})}}
   }
 })

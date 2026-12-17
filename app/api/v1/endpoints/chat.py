@@ -16,6 +16,7 @@ router = APIRouter(tags=["Chat"])
 
 class ChatApiRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    save_revision: bool = Field(default=False, strict=True)
     message: str = Field(min_length=1, max_length=4000)
     conversation_id: str | None = Field(
         default=None, pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
@@ -25,6 +26,7 @@ class ChatApiRequest(BaseModel):
 class ChatApiResponse(BaseModel):
     conversation_id: str
     response: str
+    revision_saved: bool = False
     status: str = "estimated"
     structured_data: dict | None = None
 
@@ -38,7 +40,7 @@ def start_chat(payload, request, session, progress=None):
             user_goal=payload.message, final_response=text, execution_plan=result.get("execution_plan"),
             trip_id="trip-" + uuid4().hex,
         )
-        return {"conversation_id": cid, "response": text, "structured_data": data, "status": data.get("status", "estimated")}
+        return {"_save_revision": payload.save_revision, "conversation_id": cid, "response": text, "structured_data": data, "status": data.get("status", "estimated")}
 
     return request.app.state.service.submit(
         session, payload.conversation_id, payload.message, request.state.request_id, finish, progress
@@ -47,7 +49,7 @@ def start_chat(payload, request, session, progress=None):
 
 @router.post("/chat", response_model=ChatApiResponse)
 async def chat_endpoint(payload: ChatApiRequest, request: Request, session=Depends(visitor)):
-    _, job = start_chat(payload, request, session)
+    _, job = await asyncio.to_thread(start_chat, payload, request, session)
     return await asyncio.shield(asyncio.wrap_future(job))
 
 
@@ -81,7 +83,8 @@ class ProgressBridge:
         try:
             result = job.result()
             terminal = {"type": "final_response", "content": result["response"],
-                        "status": result.get("status", "estimated"), "structured_data": result["structured_data"]}
+                        "status": result.get("status", "estimated"), "structured_data": result["structured_data"],
+                        "revision_saved": result.get("revision_saved", False)}
         except Exception as exc:
             terminal = {"type": "error", **failure(exc.status if isinstance(exc, Rejected) else 500, None)}
         self.send(terminal)
@@ -108,7 +111,7 @@ class ProgressBridge:
 @router.post("/chat/stream")
 async def chat_stream_endpoint(payload: ChatApiRequest, request: Request, session=Depends(visitor)):
     bridge = ProgressBridge()
-    cid, job = start_chat(payload, request, session, bridge.progress)
+    cid, job = await asyncio.to_thread(start_chat, payload, request, session, bridge.progress)
     job.add_done_callback(bridge.complete)
     return StreamingResponse(bridge.events(cid, request.state.request_id),
                              media_type="text/event-stream", headers={"X-Accel-Buffering": "no"})

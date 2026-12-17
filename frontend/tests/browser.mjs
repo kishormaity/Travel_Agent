@@ -1,4 +1,6 @@
 // Run from frontend after building with NEXT_PUBLIC_API_URL=http://127.0.0.1:18083
+import {randomBytes} from "node:crypto"
+import {once} from "node:events"
 import {spawn} from "node:child_process"
 import fs from "node:fs"
 import os from "node:os"
@@ -7,8 +9,12 @@ import assert from "node:assert/strict"
 const sleep=ms=>new Promise(r=>setTimeout(r,ms))
 const children=[]
 const origin="http://127.0.0.1:13003", api="http://127.0.0.1:18083/api/v1"
-function launch(file,args,cwd="."){
-  const child=spawn(file,args,{cwd,windowsHide:true,stdio:["ignore","inherit","inherit"]})
+const {WAYFARER_TEST_DATABASE_URL,...env}=process.env
+delete env.PGPASSWORD
+const secret=randomBytes(32).toString("hex")
+function launch(file,args,cwd=".",backend=false){
+  const child=spawn(file,args,{cwd,env:backend?{...env,WAYFARER_TEST_DATABASE_URL,WF_BROWSER_SECRET:secret}:env,
+    windowsHide:true,stdio:[backend?"pipe":"ignore","inherit","inherit"]})
   children.push(child)
   child.on("error",e=>console.error(e.code))
   return child
@@ -25,7 +31,17 @@ async function until(check,label){
 let ws,run,cmd
 async function test(){
   const profile=fs.mkdtempSync(path.join(os.tmpdir(),"wayfarer-chrome-"))
-  launch(path.resolve("../.venv/Scripts/python.exe"),["-c","import runpy; runpy.run_path('frontend/tests/server.py')"],"..")
+  const start=mode=>launch(path.resolve("../.venv/Scripts/python.exe"),["-c","import runpy; runpy.run_path('frontend/tests/server.py')",mode],"..",true)
+  let server=start("synthetic")
+  async function restart(){
+    children.splice(children.indexOf(server),1)
+    const stopped=once(server,"exit")
+    server.stdin.end("stop\n")
+    await stopped
+    server=start("graph")
+    await until(()=>fetch(api+"/trips").then(r=>r.status===401).catch(()=>false),"restarted FastAPI")
+    console.log("Fresh FastAPI process ready",server.pid)
+  }
   launch(process.execPath,["node_modules/next/dist/bin/next","start","-H","127.0.0.1","-p","13003"])
   launch(process.env.CHROME_PATH||"C:/Program Files/Google/Chrome/Application/chrome.exe",
     ["--headless=new","--disable-background-networking","--disable-component-update","--disable-sync","--no-first-run",
@@ -58,7 +74,7 @@ async function test(){
     await sleep(400)
     assert.ok(await run("document.documentElement.scrollWidth<=innerWidth"))
     const {data}=await cmd("Page.captureScreenshot",{format:"png"})
-    fs.writeFileSync(path.join(os.tmpdir(),"wayfarer_E_"+name+".png"),Buffer.from(data,"base64"))
+    fs.writeFileSync(path.join(os.tmpdir(),"wayfarer_F_"+name+".png"),Buffer.from(data,"base64"))
     console.log("Captured",name)
   }
   const waitFor=s=>until(()=>run("document.body.innerText.includes("+JSON.stringify(s)+")"),s)
@@ -173,12 +189,53 @@ async function test(){
   assert.ok(await run("!document.body.innerText.includes('private fixture detail') && !document.querySelector('input[name=message]')"))
   await plan("expire")
   await waitFor("Initial Jaipur suggestions")
+  await sleep(1300)
   await chat("Check session")
   await waitFor("Session ended")
   assert.ok(await run("!document.querySelector('input[name=message]')"))
   console.log("Provider failure, sanitized error and server expiry passed")
+  await restart()
+  await run("Array.from(document.querySelectorAll('button')).find(b=>b.innerText.includes('Select Destination')).click()")
+  await sleep(150)
+  await fill('[aria-label="Search destinations"]',"Jaipur")
+  await click("Use Jaipur")
+  await plan("original-note")
+  await waitFor("Original durable plan")
+  await plan("second")
+  await waitFor("Original durable plan")
+  await restart()
+  async function reopen(){
+    await click("My Trips")
+    await until(()=>run("document.querySelectorAll('header button strong').length===2"),"two saved plans")
+    await shot(await run("document.body.innerText.includes('v2')")?"revisions":"history")
+    await run("document.querySelectorAll('header button strong')[1].click()")
+    await until(()=>run("!document.querySelector('header button strong')"),"open saved trip")
+  }
+  await reopen()
+  await click("Budget","#trip-workspace nav button")
+  await waitFor("Partial budget")
+  await shot("restored")
+  await run("document.querySelector('input[name=save]').click()")
+  await chat("restore-context Plan a 3-day Jaipur trip")
+  await waitFor("Task 1")
+  await waitFor("Revised after restart")
+  await waitFor("Saved a new trip revision")
+  await restart()
+  await reopen()
+  await waitFor("Original durable plan")
+  await click("My Trips")
+  await until(()=>run("document.querySelectorAll('header button strong').length===2"),"revision list")
+  await waitFor("v2")
+  await run("document.querySelector('header button strong').click()")
+  await until(()=>run("!document.querySelector('header button strong')"),"latest revision")
+  await waitFor("Revised after restart")
+  await shot("revision")
+  await click("My Trips")
+  await click("End session")
+  await waitFor("Session ended")
+  console.log("PostgreSQL: real graph, two restarts, owned history, earlier plan, partial budget, SSE and revision passed")
 }
-const guard=setTimeout(()=>{for(const child of children)child.kill();process.exit(2)},100000)
+const guard=setTimeout(()=>{for(const child of children)child.kill();process.exit(2)},220000)
 test().catch(async e=>{
   console.error(e)
   if(run && ws.readyState===1)console.log(await run("document.body.innerText.slice(-550)"))

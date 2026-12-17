@@ -1,13 +1,15 @@
 "use client";
 
+import {statusLabel} from "../types/trip"
 import React, { useState } from "react";
 import { Compass, Calendar, Bookmark, User } from "lucide-react";
 import { useTripStore } from "../store/useTripStore";
 
 export function Navbar() {
-  const { setActiveTab, trip, endSession } = useTripStore();
+  const { setActiveTab, history, reading, historyError, loadHistory, openTrip, closeHistory, endSession } = useTripStore();
   const [showMyTrips, setShowMyTrips] = useState(false);
 
+  function close(){setShowMyTrips(false);closeHistory()}
   return (
     <header className="sticky top-0 z-40 w-full bg-[#FAF9F6]/90 backdrop-blur-md border-b border-stone-200/80">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
@@ -39,9 +41,9 @@ export function Navbar() {
             <span>Plan Trip</span>
           </button>
 
-          <div className="relative" onKeyDown={e=>{if(e.key==="Escape")setShowMyTrips(false)}}>
+          <div className="relative" onKeyDown={e=>{if(e.key==="Escape")close()}}>
             <button
-              aria-expanded={showMyTrips} onClick={() => setShowMyTrips(!showMyTrips)}
+              aria-expanded={showMyTrips} onClick={() => {if(showMyTrips)close();else{setShowMyTrips(true);void loadHistory()}}}
               className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-stone-600 hover:text-stone-900 hover:bg-stone-100/70 rounded-lg transition-colors"
             >
               <Bookmark className="h-4 w-4" />
@@ -54,12 +56,31 @@ export function Navbar() {
               <div className="absolute right-0 mt-2 w-64 bg-white rounded-xl shadow-lg border border-stone-200 p-3 z-50">
                 <div className="flex items-center justify-between pb-2 border-b border-stone-100">
                   <span className="text-xs font-semibold text-stone-500 uppercase tracking-wider">
-                    Current plan
+                    Saved requests
                   </span>
                   <span className="text-xs text-emerald-700">This session</span>
                 </div>
-                <button disabled={!trip} className="p-3 text-sm" onClick={()=>{setShowMyTrips(false);document.getElementById("trip-workspace")?.scrollIntoView()}}>{trip?.title??"No current trip"}</button>
-                <button className="block p-3 text-sm text-rose-800" onClick={()=>{setShowMyTrips(false);void endSession()}}>End session</button>
+                <div className="max-h-[55vh] overflow-y-auto">
+                  {reading?<p role="status" className="p-3">Loading trips…</p>:historyError?
+                    <p role="alert" className="p-3">{historyError}</p>:history.length===0?
+                    <p className="p-3 text-sm">No saved trips in this session.</p>:
+                    history.map(item=><button key={item.trip_id} className="block w-full text-left p-3 text-sm hover:bg-stone-50 wrap-anywhere"
+                      onClick={async()=>{
+                        await openTrip(item.trip_id)
+                        const state=useTripStore.getState()
+                        if(!state.historyError && state.savedTripId===item.trip_id && !state.reading){
+                          close()
+                          document.getElementById("trip-workspace")?.scrollIntoView()
+                        }
+                      }}>
+                      <strong>{item.destination} · {item.days} days</strong>
+                      <span className="block text-xs text-stone-600">{statusLabel[item.status]}</span>
+                      {item.saved_at && <span className="block text-xs text-stone-600">
+                        {new Date(item.saved_at).toLocaleString()} · v{item.revision}
+                      </span>}
+                    </button>)}
+                </div>
+                <button className="block p-3 text-sm text-rose-800" onClick={()=>{close();void endSession()}}>End session</button>
               </div>
             )}
           </div>

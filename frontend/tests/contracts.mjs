@@ -200,3 +200,41 @@ test("unknown SSE events ignored, missing DONE and corrupt UTF8 rejected",async(
   await assert.rejects(api.readStream(stream(events,false,false),cid))
   await assert.rejects(api.readStream(new Response(Uint8Array.of(255),{headers:{"Content-Type":"text/event-stream"}}),cid))
 })
+
+test("history uses bearer, restores authorized conversation and rejects stale loads", async()=>{
+  const session=issue()
+  const state=store.getState
+  let release
+  global.fetch=async(url,opts)=>{
+    if(url.endsWith("/session"))return Response.json(session)
+    assert.ok(opts.headers.get("Authorization")==="Bearer "+session.token)
+    if(opts.method==="POST")return Response.json(envelope)
+    if(url.endsWith("/"+id))return Response.json(envelope)
+    return new Promise(resolve=>{release=()=>resolve(Response.json([envelope]))})
+  }
+  await api.initialize()
+  const pending=state().loadHistory()
+  await new Promise(resolve=>setImmediate(resolve))
+  state().updateFormState(form)
+  await state().planTrip()
+  release()
+  await pending
+  assert.deepEqual(state().history,[])
+  await state().openTrip(id)
+  assert.equal(state().conversationId,cid)
+  assert.equal(state().savedTripId,id)
+  await state().endSession()
+  assert.deepEqual(state().history,[])
+})
+test("history fails closed on unauthorized or mismatched owned resource",async()=>{
+  const state=store.getState
+  global.fetch=async url=>url.endsWith("/session")?Response.json(issue()):Response.json(envelope)
+  await api.initialize()
+  await state().openTrip("trip-"+"c".repeat(32))
+  assert.equal(state().trip,null)
+  assert.ok(state().historyError)
+  global.fetch=async()=>new Response("internal",{status:401})
+  await state().loadHistory()
+  assert.equal(state().conversationId,null)
+  assert.deepEqual(state().history,[])
+})

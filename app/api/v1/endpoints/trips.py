@@ -4,7 +4,7 @@ from typing import Any, Literal
 from uuid import uuid4
 
 from babel.numbers import list_currencies
-from fastapi import APIRouter, Depends, Request
+from fastapi import Query, APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.api.security import visitor
@@ -188,19 +188,24 @@ async def create_trip(payload: CreateTripRequest, request: Request, session=Depe
             itinerary_markdown=text, structured_data=data, latency=data["latency"],
         ).model_dump()
 
-    _, job = request.app.state.service.submit(session, None, goal, request.state.request_id, finish)
+    _, job = await asyncio.to_thread(request.app.state.service.submit, session, None, goal, request.state.request_id, finish)
     return await asyncio.shield(asyncio.wrap_future(job))
 
 
 @router.get("/trips/{trip_id}", response_model=TripResponse)
-async def get_trip(trip_id: str, request: Request, session=Depends(visitor)):
-    for trip in request.app.state.service.trips(session):
+def get_trip(trip_id: str, request: Request, session=Depends(visitor)):
+    for trip in request.app.state.service.trips(session, trip_id):
         if trip["trip_id"] == trip_id:
             return trip
     raise Rejected(404)
 
 
 @router.get("/trips")
-async def list_trips(request: Request, session=Depends(visitor)):
-    fields = ("trip_id", "conversation_id", "destination", "days", "travelers", "budget", "status")
-    return [{key: trip[key] for key in fields} for trip in request.app.state.service.trips(session)]
+def list_trips(request: Request, session=Depends(visitor), limit: int = Query(32, ge=1, le=32),
+               offset: int = Query(0, ge=0, le=32)):
+    return request.app.state.service.trips(session, limit=limit, offset=offset)
+
+@router.delete("/trips/{trip_id}")
+def delete_trip(trip_id: str, request: Request, session=Depends(visitor)):
+    request.app.state.service.delete_trip(session, trip_id)
+    return {"status": "deleted"}

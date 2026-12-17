@@ -1,4 +1,4 @@
-import {status, invalid, PublicError, record, required, structured, tripEnvelope, type ProgressEventPayload} from "../types/trip"
+import {tripList,status, invalid, PublicError, record, required, structured, tripEnvelope, type ProgressEventPayload} from "../types/trip"
 
 const base=(process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000").replace(/\/+$/,"")+"/api/v1"
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/
@@ -71,7 +71,7 @@ export async function planTripWithApi(payload:object,signal:AbortSignal){
 }
 
 function finalResult(event:Record<string,unknown>){
-  return {content:required(event.content),trip:structured(event.structured_data,event.status)}
+  return {saved:event.revision_saved===true,content:required(event.content),trip:structured(event.structured_data,event.status)}
 }
 export async function readStream(res:Response,cid:string,progress?:(p:ProgressEventPayload)=>void){
   if(!res.body || !res.headers.get("content-type")?.startsWith("text/event-stream")) invalid()
@@ -131,11 +131,27 @@ export async function chatJson(message:string,cid:string,signal:AbortSignal){
   return {conversation_id:cid,response:required(data.response),status:status(data.status),
     structured_data:data.structured_data===null?null:structured(data.structured_data,data.status)}
 }
-export async function followUp(message:string,cid:string,signal:AbortSignal,progress:(p:ProgressEventPayload)=>void){
+export async function followUp(message:string,cid:string,signal:AbortSignal,progress:(p:ProgressEventPayload)=>void,save=false){
   const owner=chatOwner()
   const res=await send("/chat/stream",{method:"POST",signal,
-    body:JSON.stringify({message,conversation_id:cid})},owner)
+    body:JSON.stringify({message,conversation_id:cid,save_revision:save||undefined})},owner)
   const result=await readStream(res,cid,progress)
   if(current!==owner) invalid()
   return result
+}
+
+export async function listTrips(signal:AbortSignal){
+  if(!current)return []
+  const owner=chatOwner()
+  const items=tripList(await (await send("/trips?limit=32",{method:"GET",signal},owner)).json())
+  if(current!==owner || items.some(t=>!/^trip-[a-f0-9]{32}$/.test(t.trip_id) || !uuid.test(t.conversation_id)))invalid()
+  return items
+}
+
+export async function getTrip(id:string,signal:AbortSignal){
+  if(!/^trip-[a-f0-9]{32}$/.test(id))invalid()
+  const owner=chatOwner()
+  const trip=parseTrip(await (await send("/trips/"+id,{method:"GET",signal},owner)).json())
+  if(current!==owner || trip.trip_id!==id)invalid()
+  return trip
 }

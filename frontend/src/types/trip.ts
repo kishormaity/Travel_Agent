@@ -79,8 +79,11 @@ export function structured(v:unknown, expected:unknown) {
 export type TripData=ReturnType<typeof structured>
 export type ActiveTabType="overview"|"itinerary"|"flights"|"hotels"|"budget"|"attractions"|"weather"|"map"
 export type ProgressEventPayload={description:string,status:string,task_id:number}
-export const tripEnvelope=shape({trip_id:required,conversation_id:required,destination:required,origin:required,
-  budget:money,currency:unit,days:integer,travelers:integer,status,itinerary_markdown:required,latency:record})
+const summaryFields={trip_id:required,conversation_id:required,destination:required,
+  budget:money,days:integer,travelers:integer,status}
+export const tripList=list(shape({...summaryFields,revision:maybe(integer),saved_at:maybe(v=>Number.isFinite(Date.parse(text(v)))?text(v):invalid())}))
+export type TripSummary=ReturnType<typeof tripList>[number]
+export const tripEnvelope=shape({...summaryFields,origin:required,currency:unit,itinerary_markdown:required,latency:record})
 export function safeLink(raw?:string|null){
   if(!raw || !/^https?:\/\//i.test(raw)) return null
   try { const url=new URL(raw); return url.username || url.password ? null : url.href } catch {return null}

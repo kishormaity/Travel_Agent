@@ -1,13 +1,23 @@
 """Loopback-only synthetic coordinator launched by tests/browser.mjs."""
 import os
 import time
+import json
+import sys
+import threading
 from types import SimpleNamespace as Row
+from sqlalchemy.engine import make_url
+
+url = make_url(os.environ.pop("WAYFARER_TEST_DATABASE_URL"))
+if url.host != "127.0.0.1" or url.database != "wayfarer_test" or url.query:
+    raise ValueError("Loopback test database required")
+secret = os.environ.pop("WF_BROWSER_SECRET")
 from unittest.mock import AsyncMock
 
 for key in list(os.environ):
     if key.startswith("WAYFARER_") or key.endswith(("_API_KEY", "_TOKEN")):
         del os.environ[key]
-os.environ.update(PYTHON_DOTENV_DISABLED="1", WAYFARER_ENV="development",
+os.environ.update(WAYFARER_SESSION_SECRET=secret, WAYFARER_DATABASE_URL=url.render_as_string(hide_password=False),
+                  LANGSMITH_TRACING="false", LANGCHAIN_TRACING_V2="false", PYTHON_DOTENV_DISABLED="1", WAYFARER_ENV="development",
                   WAYFARER_ORIGINS="http://127.0.0.1:13003")
 import uvicorn
 import app.main as main
@@ -54,7 +64,7 @@ class Synthetic:
             rows = {"search_hotels": None}
         if "expire" in user_goal:
             service = main.app.state.service
-            service.clock = lambda: time.time() + service.ttl + 1
+            threading.Timer(1, lambda: setattr(service, "clock", lambda: time.time()+service.ttl+1)).start()
         tasks = {k: Row(tool_name=k, result=v, status="completed", error=None,
                         arguments={"city": "Jaipur"} if k == "search_hotels" else {}, execution_time=0) for k, v in rows.items()}
         return dict(final_response=text, execution_plan=Row(tasks=tasks))
@@ -63,5 +73,45 @@ class Synthetic:
 main._ensure_fli_running = lambda: None
 remote_mcp_manager.initialize = AsyncMock()
 remote_mcp_manager.close = AsyncMock()
-main.app.state.service_factory = lambda: Orchestrator(Synthetic())
-uvicorn.run(main.app, host="127.0.0.1", port=18083, log_level="warning")
+def real_graph():
+    from app.core import llm
+    from app.schemas.tool_result import ToolResult
+    from langchain_core.messages import AIMessage
+    from langchain_core.runnables import RunnableLambda
+
+    def planner(prompt):
+        if isinstance(prompt, str):
+            return AIMessage(content="{}")
+        if "restore-context" in str(prompt):
+            assert "original-note" in str(prompt) and "Special Notes: second" not in str(prompt)
+        return AIMessage(content=json.dumps({"tasks":[dict(description="Find sights", tool_name="search_places",
+                                                          arguments={"city":"Jaipur"})]}))
+
+    llm.init_chat_model = lambda *a, **kw: RunnableLambda(planner)
+    graph = main.CoordinatorAgent()
+
+    def reply(prompt):
+        updated = "restore-context" in prompt[-1].content
+        return AIMessage(content="Revised after restart" if updated else "Original durable plan")
+
+    def provider(task, **kwargs):
+        assert task.tool_name == "search_places"
+        time.sleep(0.7)
+        return ToolResult(success=True, data=[dict(name="Amber Fort", city="Jaipur", rating=None)])
+
+    graph.responder.client = RunnableLambda(reply)
+    graph.executor_router.execute = provider
+    return Orchestrator(graph)
+
+
+main.app.state.service_factory = real_graph if "graph" in sys.argv else lambda: Orchestrator(Synthetic())
+server = uvicorn.Server(uvicorn.Config(main.app, host="127.0.0.1", port=18083, log_level="warning"))
+
+
+def shutdown():
+    sys.stdin.readline()
+    server.should_exit = True
+
+
+threading.Thread(target=shutdown, daemon=True).start()
+server.run()

@@ -8,7 +8,7 @@ import pytest
 
 # Keep offline invocations independent of the developer's .env and credentials.
 OFFLINE_FILES = {
-    "test_geographic_and_hotel_hardening.py", "test_hasdata_accommodation.py",
+    "test_persistence.py", "test_geographic_and_hotel_hardening.py", "test_hasdata_accommodation.py",
     "test_flight_quality_reliability.py", "test_flight_data_integrity.py",
     "test_rajasthan_reliability.py", "test_tools.py",
     "test_api_endpoints.py", "test_dag_validation.py", "test_scheduler.py",
@@ -138,3 +138,38 @@ def pytest_sessionfinish(session, exitstatus):
     if _unexpected:
         session.exitstatus = pytest.ExitCode.TESTS_FAILED
         session.config.pluginmanager.get_plugin("terminalreporter").write_line(str(_unexpected))
+
+
+@pytest.fixture
+def isolated_database(monkeypatch):
+    """Only create/drop our generated schema on the explicit loopback test database."""
+    from uuid import uuid4
+    from alembic import command
+    from alembic.config import Config
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.engine import make_url
+
+    url = make_url(os.environ["WAYFARER_TEST_DATABASE_URL"])
+    if (url.host != "127.0.0.1" or url.database != "wayfarer_test" or url.query
+            or url.drivername != "postgresql+psycopg"):
+        raise ValueError("Use a dedicated loopback wayfarer_test database")
+    name = "wf_" + uuid4().hex
+    engine = create_engine(url)
+    with engine.begin() as conn:
+        conn.execute(text(f"CREATE SCHEMA {name}"))
+    try:
+        scoped = url.update_query_dict({"options": "-csearch_path=" + name})
+        monkeypatch.setenv("WAYFARER_DATABASE_URL", scoped.render_as_string(hide_password=False))
+        command.upgrade(Config("alembic.ini"), "head")
+        yield name
+    finally:
+        with engine.begin() as conn:
+            conn.execute(text(f"DROP SCHEMA {name} CASCADE"))
+        engine.dispose()
+
+
+@pytest.fixture(autouse=True)
+def api_database(request):
+    if request.path.name in {"test_api_endpoints.py", "test_streaming.py", "test_api_boundaries.py",
+                             "test_persistence.py"}:
+        request.getfixturevalue("isolated_database")

@@ -1,4 +1,4 @@
-"""Process-local anonymous sessions and synchronous graph admission."""
+"""Durable anonymous sessions and synchronous graph admission."""
 import hmac
 import os
 import json
@@ -11,12 +11,14 @@ from dataclasses import dataclass, field
 from threading import RLock
 from uuid import uuid4
 
-from app.memory import ConversationMemory
+from app.database import store
+from app.database.engine import connect, transaction
 from app.core.config import settings
 
 
 _PRIVATE_KEYS = {
     "apikey", "accesstoken", "token", "authorization", "headers", "password", "secret",
+    "requestheaders", "request", "rawdata", "providerpayload", "rawproviderpayload", "debug",
     "cookie", "raw", "rawresponse", "rawmetadata", "rawpayload", "providerurl", "error", "traceback",
 }
 _CREDENTIAL = re.compile(
@@ -47,13 +49,12 @@ class Rejected(Exception):
 @dataclass
 class Conversation:
     id: str = field(default_factory=lambda: str(uuid4()))
-    memory: ConversationMemory = field(default_factory=ConversationMemory)
     busy: bool = False
-    trip: dict | None = None
 
 
 @dataclass
 class Visitor:
+    owner: str
     expires: int
     conversations: dict[str, Conversation] = field(default_factory=dict)
     requests: deque = field(default_factory=deque)
@@ -89,6 +90,7 @@ class Orchestrator:
         self.lock = RLock()
         self.active = 0
         self.closed = False
+        self.engine = connect()
         self.pool = ThreadPoolExecutor(max_workers=self.capacity, thread_name_prefix="travel")
 
     def _signature(self, payload):
@@ -114,7 +116,9 @@ class Orchestrator:
             self.issued.append(now)
             owner = secrets.token_hex(24)
             exp = now + self.ttl
-            self.sessions[owner] = Visitor(exp)
+            if not store.create_session(self.engine, owner, now, exp, self.max_sessions, self._busy()):
+                raise Rejected(503)
+            self.sessions[owner] = Visitor(owner, exp)
             payload = f"v1.{owner}.{now}.{exp}"
             return {"token": payload + "." + self._signature(payload), "expires_at": exp}
 
@@ -129,11 +133,20 @@ class Orchestrator:
         _, owner, issued, expires = payload.split(".")
         with self.lock:
             now = self.clock()
-            session = self.sessions.get(owner)
-            if (not session or session.revoked or not int(issued) <= now < int(expires)
-                    or int(expires) != session.expires or int(expires) - int(issued) != self.ttl):
-                self._prune(now)
+            self._prune(now)
+            if self.closed or not int(issued) <= now < int(expires) or int(expires)-int(issued) != self.ttl:
                 raise Rejected(401)
+            with transaction(self.engine) as conn:
+                expiry = store.owned(conn, owner, now)
+                if not expiry or expiry.timestamp() != int(expires):
+                    raise Rejected(401)
+                if owner not in self.sessions:
+                    visitor = Visitor(owner, int(expires))
+                    for row in store.run(conn, """SELECT id FROM conversations WHERE owner=:owner
+                                                 ORDER BY updated_at,id""", owner=owner):
+                        visitor.conversations[str(row.id)] = Conversation(str(row.id))
+                    self.sessions[owner] = visitor
+            session = self.sessions[owner]
             while session.requests and session.requests[0] <= now - 60:
                 session.requests.popleft()
             if len(session.requests) >= self.rate:
@@ -141,20 +154,64 @@ class Orchestrator:
             session.requests.append(now)
             return session
 
+    def _busy(self):
+        return [owner for owner, visitor in self.sessions.items()
+                if any(c.busy for c in visitor.conversations.values())]
+
+    def sweep(self):
+        with self.lock, transaction(self.engine) as conn:
+            self._prune(self.clock())
+            store.cleanup(conn, self.clock(), self._busy())
+
+    def _check(self, session):
+        if (self.closed or self.sessions.get(session.owner) is not session
+                or session.revoked or session.expires <= self.clock()):
+            raise Rejected(401)
+
     def revoke(self, session):
         with self.lock:
+            self._check(session)
+            with transaction(self.engine) as conn:
+                store.run(conn, "UPDATE sessions SET revoked_at=:now WHERE owner=:owner",
+                          now=store.utc(self.clock()), owner=session.owner)
             session.revoked = True
             self._prune(self.clock())
 
-    def trips(self, session):
+    def trips(self, session, trip_id=None, limit=32, offset=0):
+        with self.lock, transaction(self.engine) as conn:
+            self._check(session)
+            if not store.owned(conn, session.owner, self.clock()):
+                raise Rejected(401)
+            sql = store.LATEST
+            if trip_id is not None:
+                sql += "AND t.id=:tid "
+            sql += "ORDER BY c.updated_at DESC, c.id LIMIT :limit OFFSET :offset"
+            rows = store.run(conn, sql, owner=session.owner, tid=trip_id, limit=limit, offset=offset)
+            if trip_id is not None:
+                return [row.snapshot for row in rows]
+            fields = ("trip_id", "conversation_id", "destination", "days", "travelers", "budget", "status")
+            return [dict({key: row.snapshot[key] for key in fields},
+                         revision=row.revision, saved_at=row.created_at.isoformat()) for row in rows]
+
+    def delete_trip(self, session, trip_id):
         with self.lock:
-            return [c.trip for c in session.conversations.values() if c.trip is not None]
+            self._check(session)
+            with transaction(self.engine) as conn:
+                cid = store.run(conn, """SELECT c.id FROM conversations c JOIN trips t ON t.conversation_id=c.id
+                                         WHERE c.owner=:owner AND t.id=:tid""",
+                                owner=session.owner, tid=trip_id).scalar()
+                if not cid:
+                    raise Rejected(404)
+                if session.conversations[str(cid)].busy:
+                    raise Rejected(409)
+                store.run(conn, "DELETE FROM conversations WHERE owner=:owner AND id=:cid",
+                          owner=session.owner, cid=cid)
+            session.conversations.pop(str(cid), None)
 
     def submit(self, session, cid, goal, request_id, finish, progress=None):
         """Reserve before submission. Only the worker releases a submitted reservation."""
         with self.lock:
-            if session.revoked or session.expires <= self.clock():
-                raise Rejected(401)
+            self._check(session)
             conversations = session.conversations
             if cid is not None and cid not in conversations:
                 raise Rejected(404)
@@ -162,15 +219,21 @@ class Orchestrator:
                 raise Rejected(409)
             if self.closed or self.active >= self.capacity:
                 raise Rejected(503)
+            idle = None
             if cid is None:
                 if len(conversations) >= self.max_conversations:
                     idle = next((i for i, c in conversations.items() if not c.busy), None)
                     if idle is None:
                         raise Rejected(503)
-                    del conversations[idle]
                 conversation = Conversation()
             else:
-                conversation = conversations.pop(cid)
+                conversation = conversations[cid]
+            memory = store.reserve(self.engine, session.owner, conversation.id, self.clock(), cid is None, idle)
+            if memory is None:
+                raise Rejected(404)
+            if idle:
+                del conversations[idle]
+            conversations.pop(conversation.id, None)
             conversations[conversation.id] = conversation
             conversation.busy = True
             self.active += 1
@@ -185,18 +248,32 @@ class Orchestrator:
                 try:
                     result = self.coordinator.run_full(
                         user_goal=goal, thread_id=conversation.id, request_id=request_id,
-                        memory=conversation.memory, on_progress=progress,
+                        memory=memory, on_progress=progress,
                     )
                     private = [v for k, v in vars(settings).items()
                                if k.endswith(("_api_key", "_api_token")) and v]
                     if secret := os.getenv("WAYFARER_SESSION_SECRET"):
                         private.append(secret)
-                    response = public_data(finish(result, conversation.id), private)
-                    if len(json.dumps(response, allow_nan=False, default=str)) > 1_000_000:
-                        raise Rejected(502)
-                    if "trip_id" in response:
-                        with self.lock:
-                            conversation.trip = response
+                    private.append(os.environ["WAYFARER_DATABASE_URL"])
+
+                    def clean(value):
+                        return public_data(value, private)
+
+                    response = clean(finish(result, conversation.id))
+                    try:
+                        if len(json.dumps(response, allow_nan=False).encode()) > 1_000_000:
+                            raise Rejected(502)
+                    except (TypeError, ValueError):
+                        raise Rejected(502) from None
+                    memory.trim()
+                    with self.lock:
+                        if session.revoked or session.expires <= self.clock():
+                            if "conversation_id" in response:
+                                raise Rejected(401)
+                            return response
+                        if not store.commit(self.engine, session.owner, conversation.id, request_id,
+                                            memory, response, self.clock(), clean):
+                            raise Rejected(409)
                     return response
                 finally:
                     release()
@@ -214,3 +291,4 @@ class Orchestrator:
         with self.lock:
             self.sessions.clear()
             self.issued.clear()
+        self.engine.dispose()

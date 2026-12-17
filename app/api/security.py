@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from starlette.datastructures import Headers, MutableHeaders
 
 from app.services.orchestration import Rejected
+from app.database.engine import Unavailable
 
 
 router = APIRouter()
@@ -88,6 +89,8 @@ class Boundary:
                 raise Rejected(413)
             await self.app(scope, limited_receive, respond)
             return
+        except Unavailable:
+            status = 503
         except Rejected as exc:
             status = exc.status
         except Exception:
@@ -104,11 +107,11 @@ def visitor(request: Request):
 
 
 @router.post("/session")
-async def issue(request: Request):
+def issue(request: Request):
     return request.app.state.service.issue()
 
 
 @router.delete("/session")
-async def revoke(request: Request):
+def revoke(request: Request):
     request.app.state.service.revoke(visitor(request))
     return {"status": "revoked"}

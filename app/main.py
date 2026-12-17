@@ -69,13 +69,26 @@ async def lifespan(app: FastAPI):
                filter=lambda record: record["exception"] is None)
     for name in ("uvicorn.access", "httpx", "httpcore", "mcp", "openai", "groq"):
         logging.getLogger(name).setLevel(logging.CRITICAL)
-    service = app.state.service_factory()
+    service = await asyncio.to_thread(app.state.service_factory)
+
+    async def sweep():
+        from app.database.engine import Unavailable
+        while True:
+            await asyncio.sleep(60)
+            try:
+                await asyncio.to_thread(service.sweep)
+            except Unavailable:
+                logger.warning("Retention delayed")
+
+    retention = asyncio.create_task(sweep())
     app.state.service = service
     try:
         await asyncio.to_thread(_ensure_fli_running)
         await remote_mcp_manager.initialize()
         yield
     finally:
+        retention.cancel()
+        await asyncio.gather(retention, return_exceptions=True)
         await asyncio.to_thread(service.close)
         await remote_mcp_manager.close()
         global _fli_proc

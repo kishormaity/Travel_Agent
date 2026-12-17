@@ -18,7 +18,7 @@ const views={overview:OverviewTab,flights:FlightsTab,hotels:HotelsTab,budget:Bud
   weather:WeatherTab,attractions:AttractionsTab,map:MapTab}
 
 export function TripWorkspace(){
-  const {trip,activeTab,errorMessage,isLoading,chat}=useTripStore()
+  const {trip,activeTab,errorMessage,isLoading,chat,updateNotice}=useTripStore()
   const View=views[activeTab]
   const ref=React.useRef<HTMLElement>(null)
   React.useEffect(()=>{
@@ -33,13 +33,16 @@ export function TripWorkspace(){
         <TripHeader/>
         <form key={trip.trip_id} className="flex flex-wrap gap-3 items-end" onSubmit={e=>{
           e.preventDefault()
-          void chat(String(new FormData(e.currentTarget).get("message")??""))
+          const fields=new FormData(e.currentTarget)
+          void chat(String(fields.get("message")??""),fields.has("save"))
         }}>
           <label className="grow text-sm font-semibold">Ask about this trip
             <input name="message" className="field" placeholder="What would you like to change?" maxLength={4000} required/>
           </label>
+          <label className="text-sm py-3"><input type="checkbox" name="save"/> Save as a new revision if results are available</label>
           <button disabled={isLoading} className="rounded-xl px-5 py-3 text-white bg-[#1B4332]">Send</button>
         </form>
+        {updateNotice && <p role="status" className="text-emerald-900 text-sm">{updateNotice}</p>}
         <div className="bg-white rounded-2xl border border-stone-200/80 shadow-xs overflow-hidden">
           <WorkspaceTabs/>
           <div className="p-4 sm:p-6 lg:p-8 bg-[#FAF9F6]/50 min-h-[400px]"><View key={trip.trip_id} trip={trip}/></div>
