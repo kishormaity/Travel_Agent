@@ -25,6 +25,7 @@ class CreateTripRequest(BaseModel):
     end_date: date | None = None
     days: int = Field(default=7, ge=1, le=31)
     travelers: int = Field(default=1, ge=1, le=9)
+    rooms: int | None = Field(default=None, gt=0)
     adults: int = Field(default=1, ge=1, le=9)
     children: int = Field(default=0, ge=0, le=8)
     infants: int = Field(default=0, ge=0, le=8)
@@ -95,14 +96,14 @@ def trip_goal(payload: CreateTripRequest) -> str:
     dest_upper = dest_raw.upper()
     if dest_upper in KNOWN_AIRPORTS:
         dest_display = f"{KNOWN_AIRPORTS[dest_upper][0]} ({dest_upper})"
-    elif dest_raw.lower() in CITY_TO_AIRPORT:
+    elif dest_raw.lower() in CITY_TO_AIRPORT and dest_raw != "GOA":
         iata = CITY_TO_AIRPORT[dest_raw.lower()]
         dest_display = f"{dest_raw.title()} ({iata})"
     else:
         dest_display = dest_raw
 
     orig_raw = str(payload.origin or "Delhi (DEL)").strip()
-    orig_upper = orig_raw.upper()[:3]
+    orig_upper = orig_raw.upper()
     if orig_upper in KNOWN_AIRPORTS:
         orig_display = f"{KNOWN_AIRPORTS[orig_upper][0]} ({orig_upper})"
     else:
@@ -151,6 +152,8 @@ def trip_goal(payload: CreateTripRequest) -> str:
         f"- Flight Stops: {stops_str}\n"
         f"- Total Budget: {payload.currency} {budget_val}"
     )
+    if payload.rooms is not None:
+        user_goal += f"\n- Requested accommodation: {payload.rooms} rooms"
     if payload.custom_notes:
         user_goal += f"\n- Special Notes: {payload.custom_notes}"
 
@@ -175,13 +178,13 @@ async def create_trip(payload: CreateTripRequest, request: Request, session=Depe
                 if task.execution_time:
                     profiler.record_tool(f"{task.tool_name} (Task #{task.id})", task.execution_time)
         data = extract_structured_trip_data(user_goal=goal, final_response=text,
-                                            execution_plan=plan, trip_id=trip_id)
+                                            execution_plan=plan, trip_id=trip_id, form=payload)
         profiler.mark("structured_extraction")
         data["latency"] = profiler.get_summary()
         return TripResponse(
             trip_id=trip_id, conversation_id=cid, destination=payload.destination,
             origin=payload.origin, budget=payload.budget, currency=payload.currency,
-            days=payload.days, travelers=payload.travelers, status="Verified Plan",
+            days=payload.days, travelers=payload.travelers, status=data.get("status", "estimated"),
             itinerary_markdown=text, structured_data=data, latency=data["latency"],
         ).model_dump()
 

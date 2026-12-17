@@ -14,11 +14,12 @@ def convert_currency(amount: float, from_currency: str, to_currency: str) -> Too
         return ToolResult(success=False, error="Amount must be greater than zero.", data={})
     if not from_currency or not str(from_currency).strip() or not to_currency or not str(to_currency).strip():
         return ToolResult(success=False, error="Source and target currencies cannot be empty.", data={})
-    data = _currency_service.convert_currency(
-        amount=amount,
-        from_currency=from_currency,
-        to_currency=to_currency,
-    )
+    try:
+        data = _currency_service.convert_currency(
+            amount=amount, from_currency=from_currency, to_currency=to_currency,
+        )
+    except ValueError as exc:
+        return ToolResult(success=False, error=str(exc), data={})
     return ToolResult(success=True, data=data)
 
 

@@ -147,7 +147,9 @@ class MapsService:
             distance_km = round(distance / 1000, 2)
 
             # Check if road distance is implausible compared to straight-line distance
-            if distance_km > 3000.0 and straight_line_km < 1000.0:
+            if (not math.isfinite(distance) or not math.isfinite(time) or time < 0 or distance < 0
+                    or distance_km + 1 < 0.95 * straight_line_km
+                    or (distance_km > 3000.0 and straight_line_km < 1000.0)):
                 logger.warning(
                     f"Implausible route geometry detected between '{origin}' and '{destination}': "
                     f"road distance {distance_km} km vs straight-line {straight_line_km:.1f} km."

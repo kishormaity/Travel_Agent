@@ -1,25 +1,26 @@
 import re
+from app.schemas.pricing import Occupancy
 from datetime import datetime, timedelta
 from typing import Any
 from app.schemas.planner.execution_plan import ExecutionPlan
 
 DEFAULT_BENGALURU_ATTRACTIONS: list[dict[str, Any]] = [
-    {"name": "Bugle Rock Park", "city": "Bengaluru", "rating": 4.5, "category": "Tourist Attractions", "description": "Historic natural rock formation featuring landscaped gardens, ancient geological significance, and peaceful walking pathways."},
-    {"name": "Ashoka Pillar Monument", "city": "Bengaluru", "rating": 4.5, "category": "Tourist Attractions", "description": "Iconic heritage pillar monument situated in Jayanagar, symbolizing Ashoka's lion capital with cultural open squares."},
-    {"name": "Lalbagh Botanical Garden", "city": "Bengaluru", "rating": 4.4, "category": "Tourist Attractions", "description": "World-renowned botanical gardens spanning 240 acres with a historic Victorian glass house and centuries-old trees."},
-    {"name": "Sri Chamarajendra Park", "city": "Bengaluru", "rating": 4.4, "category": "Tourist Attractions", "description": "Popularly known as Cubbon Park, a 300-acre lush green retreat with colonial buildings, statues, and shady bamboo groves."},
-    {"name": "Kempegowda Tower, Bengaluru", "city": "Bengaluru", "rating": 4.4, "category": "Tourist Attractions", "description": "One of four 16th-century watchtowers built by Bengaluru's founder, offering panoramic vantage points over the city."},
-    {"name": "Jawaharlal Nehru Planetarium", "city": "Bengaluru", "rating": 4.4, "category": "Tourist Attractions", "description": "Premier science and astronomy attraction featuring full-dome sky theater shows and interactive science exhibits."},
-    {"name": "Floral Clock", "city": "Bengaluru", "rating": 4.3, "category": "Tourist Attractions", "description": "Celebrated seven-meter ornamental clock mechanism adorned with dynamic seasonal floral arrangements at Lalbagh."},
-    {"name": "Lotus Pond - Lalbagh", "city": "Bengaluru", "rating": 4.3, "category": "Tourist Attractions", "description": "Picturesque lotus and water lily pond creating a serene natural sanctuary for migratory birds and landscape photography."},
-    {"name": "Jaya Prakash Narayana Park", "city": "Bengaluru", "rating": 4.3, "category": "Tourist Attractions", "description": "Sprawling 85-acre urban green space in Mathikere featuring musical fountains, four lakes, and manicured jogging paths."},
-    {"name": "Bengaluru Palace", "city": "Bengaluru", "rating": 4.1, "category": "Tourist Attractions", "description": "Tudor-revival royal palace built by Chamaraja Wadiyar with fortified arches, stained glass, and vintage royal memorabilia."},
-    {"name": "Banyan Tree HSR", "city": "Bengaluru", "rating": 4.1, "category": "Tourist Attractions", "description": "Towering heritage banyan tree providing an expansive shaded canopy and a quiet nature stop in southeastern Bengaluru."},
-    {"name": "Snow City Bengaluru", "city": "Bengaluru", "rating": 4.1, "category": "Tourist Attractions", "description": "Indoor sub-zero snow theme park with ice slides, snow play zones, and winter sports entertainment."},
-    {"name": "Bengaluru Fort", "city": "Bengaluru", "rating": 4.0, "category": "Tourist Attractions", "description": "16th-century stone fortification originally built by Kempe Gowda I and fortified by Hyder Ali, showcasing carved stone arches."},
-    {"name": "Tipu Sultan's Summer Palace", "city": "Bengaluru", "rating": 3.9, "category": "Tourist Attractions", "description": "Magnificent two-storey teakwood palace adorned with carved pillars, floral motifs, and a historical gallery of the Anglo-Mysore wars."},
-    {"name": "Begur Fort", "city": "Bengaluru", "rating": 3.9, "category": "Tourist Attractions", "description": "Ancient circular mud fort dating back to the Western Ganga dynasty with historical Panchalingeshwara temple inscriptions."},
-    {"name": "Namma Bengaluru Aquarium", "city": "Bengaluru", "rating": 3.9, "category": "Tourist Attractions", "description": "The second largest aquarium in India, exhibiting diverse indigenous and exotic freshwater aquatic species in Cubbon Park."},
+    {"name": "Bugle Rock Park", "city": "Bengaluru", "rating": None, "data_source": "static", "category": "Tourist Attractions", "description": "Historic natural rock formation featuring landscaped gardens, ancient geological significance, and peaceful walking pathways."},
+    {"name": "Ashoka Pillar Monument", "city": "Bengaluru", "rating": None, "data_source": "static", "category": "Tourist Attractions", "description": "Iconic heritage pillar monument situated in Jayanagar, symbolizing Ashoka's lion capital with cultural open squares."},
+    {"name": "Lalbagh Botanical Garden", "city": "Bengaluru", "rating": None, "data_source": "static", "category": "Tourist Attractions", "description": "World-renowned botanical gardens spanning 240 acres with a historic Victorian glass house and centuries-old trees."},
+    {"name": "Sri Chamarajendra Park", "city": "Bengaluru", "rating": None, "data_source": "static", "category": "Tourist Attractions", "description": "Popularly known as Cubbon Park, a 300-acre lush green retreat with colonial buildings, statues, and shady bamboo groves."},
+    {"name": "Kempegowda Tower, Bengaluru", "city": "Bengaluru", "rating": None, "data_source": "static", "category": "Tourist Attractions", "description": "One of four 16th-century watchtowers built by Bengaluru's founder, offering panoramic vantage points over the city."},
+    {"name": "Jawaharlal Nehru Planetarium", "city": "Bengaluru", "rating": None, "data_source": "static", "category": "Tourist Attractions", "description": "Premier science and astronomy attraction featuring full-dome sky theater shows and interactive science exhibits."},
+    {"name": "Floral Clock", "city": "Bengaluru", "rating": None, "data_source": "static", "category": "Tourist Attractions", "description": "Celebrated seven-meter ornamental clock mechanism adorned with dynamic seasonal floral arrangements at Lalbagh."},
+    {"name": "Lotus Pond - Lalbagh", "city": "Bengaluru", "rating": None, "data_source": "static", "category": "Tourist Attractions", "description": "Picturesque lotus and water lily pond creating a serene natural sanctuary for migratory birds and landscape photography."},
+    {"name": "Jaya Prakash Narayana Park", "city": "Bengaluru", "rating": None, "data_source": "static", "category": "Tourist Attractions", "description": "Sprawling 85-acre urban green space in Mathikere featuring musical fountains, four lakes, and manicured jogging paths."},
+    {"name": "Bengaluru Palace", "city": "Bengaluru", "rating": None, "data_source": "static", "category": "Tourist Attractions", "description": "Tudor-revival royal palace built by Chamaraja Wadiyar with fortified arches, stained glass, and vintage royal memorabilia."},
+    {"name": "Banyan Tree HSR", "city": "Bengaluru", "rating": None, "data_source": "static", "category": "Tourist Attractions", "description": "Towering heritage banyan tree providing an expansive shaded canopy and a quiet nature stop in southeastern Bengaluru."},
+    {"name": "Snow City Bengaluru", "city": "Bengaluru", "rating": None, "data_source": "static", "category": "Tourist Attractions", "description": "Indoor sub-zero snow theme park with ice slides, snow play zones, and winter sports entertainment."},
+    {"name": "Bengaluru Fort", "city": "Bengaluru", "rating": None, "data_source": "static", "category": "Tourist Attractions", "description": "16th-century stone fortification originally built by Kempe Gowda I and fortified by Hyder Ali, showcasing carved stone arches."},
+    {"name": "Tipu Sultan's Summer Palace", "city": "Bengaluru", "rating": None, "data_source": "static", "category": "Tourist Attractions", "description": "Magnificent two-storey teakwood palace adorned with carved pillars, floral motifs, and a historical gallery of the Anglo-Mysore wars."},
+    {"name": "Begur Fort", "city": "Bengaluru", "rating": None, "data_source": "static", "category": "Tourist Attractions", "description": "Ancient circular mud fort dating back to the Western Ganga dynasty with historical Panchalingeshwara temple inscriptions."},
+    {"name": "Namma Bengaluru Aquarium", "city": "Bengaluru", "rating": None, "data_source": "static", "category": "Tourist Attractions", "description": "The second largest aquarium in India, exhibiting diverse indigenous and exotic freshwater aquatic species in Cubbon Park."},
 ]
 
 
@@ -28,6 +29,7 @@ def extract_structured_trip_data(
     final_response: str,
     execution_plan: ExecutionPlan | None = None,
     trip_id: str = "trip-demo",
+    form=None,
 ) -> dict[str, Any]:
     """
     Parses execution plan tasks and final response into a structured trip payload
@@ -40,107 +42,57 @@ def extract_structured_trip_data(
     weather: list[dict[str, Any]] = []
     attractions: list[dict[str, Any]] = []
 
-    # 1. Extract from ExecutionPlan tasks if available
-    if execution_plan and execution_plan.tasks:
-        for task in execution_plan.tasks.values():
-            if not task.result:
-                continue
-
-            tool = (task.tool_name or "").lower()
-            res = task.result
-
-            # Flights
-            if "flight" in tool:
-                raw_data = None
-                if hasattr(res, "data"):
-                    raw_data = res.data
-                elif isinstance(res, dict):
-                    raw_data = res.get("data") or res.get("flights")
-                elif isinstance(res, list):
-                    raw_data = res
-
-                if isinstance(raw_data, dict) and "flights" in raw_data:
-                    raw_data = raw_data["flights"]
-
-                if isinstance(raw_data, list):
-                    for f in raw_data:
-                        if isinstance(f, dict):
-                            flights.append(f)
-                        elif hasattr(f, "model_dump"):
-                            flights.append(f.model_dump())
-                elif isinstance(raw_data, dict):
-                    flights.append(raw_data)
-
-            # Hotels
-            elif "hotel" in tool or "accommodation" in tool:
-                raw_hotels = None
-                if hasattr(res, "data"):
-                    raw_hotels = res.data
-                elif isinstance(res, dict):
-                    raw_hotels = res.get("data") or res.get("hotels") or res.get("verified_properties")
-                elif isinstance(res, list):
-                    raw_hotels = res
-
-                if isinstance(raw_hotels, dict) and "hotels" in raw_hotels:
-                    raw_hotels = raw_hotels["hotels"]
-                elif isinstance(raw_hotels, dict) and "verified_properties" in raw_hotels:
-                    raw_hotels = raw_hotels["verified_properties"]
-
-                if isinstance(raw_hotels, list):
-                    for h in raw_hotels:
-                        if isinstance(h, dict):
-                            hotels.append(h)
-                        elif hasattr(h, "model_dump"):
-                            hotels.append(h.model_dump())
-                elif isinstance(raw_hotels, dict):
-                    hotels.append(raw_hotels)
-
-            # Route
-            elif "route" in tool or "distance" in tool or "map" in tool:
-                if isinstance(res, dict):
-                    routes.append(res)
-                elif isinstance(res, list):
-                    for r in res:
-                        if isinstance(r, dict):
-                            routes.append(r)
-
-            # Weather
-            elif "weather" in tool:
-                raw_w = res.data if hasattr(res, "data") else res
-                if isinstance(raw_w, dict):
-                    weather.append(raw_w)
-                elif isinstance(raw_w, list):
-                    for w in raw_w:
-                        if isinstance(w, dict):
-                            weather.append(w)
-
-            # Places / Attractions
-            elif "place" in tool or "attraction" in tool:
-                raw_p = None
-                if hasattr(res, "data"):
-                    raw_p = res.data
-                elif isinstance(res, dict):
-                    raw_p = res.get("data") or res.get("places")
-                elif isinstance(res, list):
-                    raw_p = res
-
-                if isinstance(raw_p, list):
-                    for p in raw_p:
-                        if isinstance(p, dict):
-                            attractions.append(p)
-                        elif hasattr(p, "model_dump"):
-                            attractions.append(p.model_dump())
-                elif isinstance(raw_p, dict):
-                    attractions.append(raw_p)
+    outcomes = []
+    # Keep the requested searches even when no usable provider rows survive.
+    searches = {"search_hotels": [], "search_flights": []}
+    incomplete = set()
+    targets = {"search_flights": flights, "search_hotels": hotels, "get_current_weather": weather,
+               "search_places": attractions, "get_route": routes, "get_directions": routes}
+    for task in execution_plan.tasks.values() if execution_plan else ():
+        if task.tool_name == "llm_reasoning":
+            continue
+        if task.tool_name in searches:
+            searches[task.tool_name].append(getattr(task, "arguments", {}) or {})
+        result = task.result
+        envelope = result.model_dump() if hasattr(result, "model_dump") else result
+        if (task.status != "completed" or task.error or envelope is None
+                or isinstance(envelope, dict) and (envelope.get("error") or envelope.get("success") is False)):
+            incomplete.add(task.tool_name)
+            outcomes.append("failure")
+            continue
+        meta = (envelope.get("metadata") or {}) if isinstance(envelope, dict) else {}
+        rows = envelope.get("data", envelope) if isinstance(envelope, dict) else envelope
+        if isinstance(rows, dict):
+            for key in ("flights", "hotels", "verified_properties", "places"):
+                if key in rows:
+                    rows = rows[key]
+                    break
+        records = rows if isinstance(rows, list) else [rows]
+        records = [r.model_dump() if hasattr(r, "model_dump") else r for r in records]
+        records = [r for r in records if isinstance(r, dict) and r and not r.get("error")
+                   and r.get("success") is not False and r.get("status") != "no_route_found"]
+        if task.tool_name == "search_flights":
+            records = [r for r in records if r.get("route_match") is not False]
+            if (form.max_stops == "NON_STOP" if form else re.search(r"\b(non[- ]?stop|direct)\b", user_goal, re.I)):
+                records = [r for r in records if r.get("stops") == 0 and r.get("is_direct", True)]
+        if not records or meta.get("status") == "PARTIAL":
+            incomplete.add(task.tool_name)
+        if task.tool_name in targets:
+            targets[task.tool_name].extend(records)
+        if task.tool_name == "get_current_weather" and records and records[0].get("data_type") == "unavailable":
+            outcomes.append("empty")
+            continue
+        outcomes.append("partial" if meta.get("status") == "PARTIAL" else ("ok" if records else "empty"))
 
     # 2. Extract metadata from user_goal and final_response
     # Duration days
     days_match = re.search(r"(\d+)\s*[- ]day", user_goal, re.IGNORECASE)
-    duration_days = int(days_match.group(1)) if days_match else 7
+    duration_days = min(31, max(1, int(days_match.group(1)[:3]))) if days_match else 7
 
     # Origin
-    origin = "Delhi (DEL)"
-    origin_match = re.search(r"(?:travelling from|Departure Origin:|Origin:)\s+([A-Za-z0-9\s\(\)]+?)(?:\s+to|\s+from|\s+dated|,|\.|\n|$)", user_goal, re.IGNORECASE)
+    origin = "your origin"
+    origin_match = re.search(r"(?:\bfrom|Departure Origin:|Origin:)\s+([A-Za-z0-9\s\(\)]+?)(?:\s+to|\s+from|\s+dated|,|\.|\n|$)", user_goal, re.IGNORECASE)
+    origin_match = re.search(r"Departure Origin: ([^\n]+)", user_goal) or origin_match
     if origin_match:
         origin = origin_match.group(1).strip()
 
@@ -190,37 +142,37 @@ def extract_structured_trip_data(
 
     # Travelers count
     travelers_match = re.search(r"(\d+)\s*(adult|traveller|traveler|person|people)", user_goal, re.IGNORECASE)
-    travelers = int(travelers_match.group(1)) if travelers_match else 2
+    def count(label):
+        match = re.search(r"(\d{1,2})\s*" + label, user_goal, re.I)
+        return int(match[1]) if match else 0
 
-    # Dates parsing
-    start_date = "10 Jan 2027"
-    end_date = "17 Jan 2027"
-    iso_date_match = re.findall(r"(\d{4}-\d{2}-\d{2})", user_goal)
-    if len(iso_date_match) >= 2:
-        start_date = iso_date_match[0]
-        end_date = iso_date_match[1]
-    else:
-        date_match = re.findall(r"(\d{1,2}(?:st|nd|rd|th)?\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{4})", user_goal, re.IGNORECASE)
-        if len(date_match) >= 2:
-            start_date = date_match[0]
-            end_date = date_match[1]
-        else:
-            simple_match = re.findall(r"(\d{1,2}\s+[A-Za-z]{3,9}(?:\s+\d{4})?)", user_goal)
-            if len(simple_match) >= 2:
-                start_date = simple_match[0]
-                end_date = simple_match[1]
-            else:
-                start_date = "Day 1"
-                end_date = f"Day {duration_days}"
+    adults = int(travelers_match[1][:2]) if travelers_match else 2
+    rooms = count("room") or next((h.get("requested_rooms") for h in hotels if h.get("requested_rooms")), None)
+    group = Occupancy(adults=adults if 1 <= adults <= 9 else 2, requested_rooms=rooms,
+                      children=count("child"), infants=count("infant"))
+    travelers = group.adults + group.children + group.infants
+    dates = re.findall(r"\d{4}-\d{2}-\d{2}", user_goal)
+    start_date = dates[0] if dates else "Day 1"
+    end_date = dates[1] if len(dates) > 1 else f"Day {duration_days}"
+    budget_match = re.search(r"budget\s*(?:of|:)?\s*(?:([a-z]{3})|₹|rs\.?)?\s*(\d[\d,]*(?:\.\d+)?)", user_goal, re.I)
+    currency_match = re.search(r"Total Budget: ([A-Z]{3})", user_goal)
+    currency = currency_match[1] if currency_match else ((budget_match[1] if budget_match else None) or "INR").upper()
+    user_budget = float(budget_match[2].replace(",", "")) if budget_match and len(budget_match[2]) < 20 else None
 
-    # Budget parsing
-    user_budget = 90000.0
-    budget_match = re.search(r"(?:₹|rs\.?|inr|budget\s*(?:of|:)?\s*₹?)\s*([\d,]+)", user_goal, re.IGNORECASE)
-    if budget_match:
-        try:
-            user_budget = float(budget_match.group(1).replace(",", ""))
-        except ValueError:
-            pass
+    # Validated request fields take precedence over prose and optional notes.
+    if form is not None:
+        duration_days = form.days
+        origin = form.origin
+        from babel import Locale
+        parts = [p.strip() for p in form.destination.split(",") if p.strip()]
+        countries = {name.casefold() for name in Locale.parse("en").territories.values()}
+        destinations = ([form.destination] if not parts or parts[-1].casefold() in countries | {"uk", "usa"}
+                        else parts)
+        start_date = str(form.start_date or "Day 1")
+        end_date = str(form.end_date or f"Day {duration_days}")
+        currency, user_budget = form.currency, form.budget
+        group = Occupancy(adults=form.adults, requested_rooms=form.rooms or rooms, children=form.children, infants=form.infants)
+        travelers = form.travelers
 
     # Extract sections from final_response
     sections: dict[str, str] = {}
@@ -256,7 +208,6 @@ def extract_structured_trip_data(
 
     overview_text = sections.get("Overview") or sections.get("Trip Overview") or (
         f"A customized {duration_days}-day journey exploring {', '.join(destinations)} designed for {travelers} travelers. "
-        f"Featuring scheduled transit from {origin}, boutique accommodations, and tailored experiences to fit your target budget."
     )
 
     # Clean standardized section map for direct frontend tab rendering
@@ -284,256 +235,42 @@ def extract_structured_trip_data(
         attractions=attractions,
     )
 
-    # 4. Filter and sort genuine flights
-    def _flight_price(fl: dict[str, Any]) -> float:
-        p = fl.get("price")
-        try:
-            return float(p) if p is not None and float(p) > 0 else float("inf")
-        except (ValueError, TypeError):
-            return float("inf")
-
-    # Reject any invalid or zero-priced flights
-    flights = [f for f in flights if _flight_price(f) != float("inf")]
-
-    # Enforce non-stop / direct filter if user explicitly requested it
-    is_non_stop_requested = bool(re.search(r"\b(non[- ]?stop|direct)\b", user_goal, re.IGNORECASE))
-    if is_non_stop_requested:
-        flights = [f for f in flights if f.get("stops", 0) == 0 and f.get("is_direct", True) is not False]
-
     outbound_flights = [f for f in flights if f.get("direction") != "return"]
     return_flights = [f for f in flights if f.get("direction") == "return"]
-    outbound_flights.sort(key=_flight_price)
-    return_flights.sort(key=_flight_price)
-
-    if outbound_flights:
-        min_p = _flight_price(outbound_flights[0])
-        for f in outbound_flights:
-            f["is_lowest_price"] = (_flight_price(f) == min_p)
-
-    if return_flights:
-        min_p = _flight_price(return_flights[0])
-        for f in return_flights:
-            f["is_lowest_price"] = (_flight_price(f) == min_p)
-
-    flights = outbound_flights + return_flights
-
-    if flights and not canonical_sections.get("flights"):
-        flight_rows = []
-        for f in flights:
-            stops_n = f.get("stops", 0)
-            stops_label = "Non-stop" if stops_n == 0 else f"{stops_n} stop(s)"
-            is_low = " (Lowest Fare)" if f.get("is_lowest_price") else ""
-            b_url = f.get("booking_url", "https://www.google.com/travel/flights")
-            flight_rows.append(
-                f"| {f.get('airline', 'Unknown')} | {f.get('flight_number', 'N/A')} | "
-                f"{f.get('origin', '')} → {f.get('destination', '')} | "
-                f"{f.get('departure_date', '')} {f.get('departure_time', '')} | "
-                f"{f.get('arrival_time', '')} | {f.get('duration_formatted', f.get('duration', 'N/A'))} | "
-                f"{stops_label} | ₹{float(f.get('price', 0)):,.2f}{is_low} | [Book Flight]({b_url}) |"
-            )
-        flights_table = (
-            "| Airline | Flight # | Route | Departure | Arrival | Duration | Stops | Fare (INR) | Booking Link |\n"
-            "|---|---|---|---|---|---|---|---|---|\n"
-            + "\n".join(flight_rows)
-        )
-        lowest_f = flights[0]
-        canonical_sections["flights"] = (
-            f"Found {len(flights)} verified flight options sorted in ascending order of price.\n\n"
-            f"Lowest Fare Highlight: {lowest_f.get('airline')} ({lowest_f.get('flight_number')}) at ₹{float(lowest_f.get('price', 0)):,.2f} INR.\n\n"
-            f"{flights_table}\n\n"
-            f"All flights include cabin baggage allowance. Live fares verified via Google Flights MCP."
-        )
-    elif not flights and not canonical_sections.get("flights"):
-        canonical_sections["flights"] = (
-            "### Flight Options\n\n"
-            "**No verified flights found matching your exact search filters.**\n\n"
-            "> **Recommendation:** Direct non-stop service on many domestic routes is operated exclusively in Economy class (e.g. IndiGo, Akasa Air, Air India Express). "
-            "Please check Economy class for direct flights, or select 'Any Stops' to view connecting itineraries."
-        )
-
-    # 5. Hotels handling (no fake data, sort lowest price on top)
-    def _hotel_price(h: dict[str, Any]) -> float:
-        for k in ("rate_per_night", "price", "price_per_night", "total_rate"):
-            val = h.get(k)
-            if val is not None:
-                if isinstance(val, (int, float)) and float(val) > 0:
-                    return float(val)
-                if isinstance(val, str):
-                    cleaned = re.sub(r"[^\d.]", "", val)
-                    if cleaned:
-                        try:
-                            f = float(cleaned)
-                            if f > 0:
-                                return f
-                        except ValueError:
-                            pass
-        return float("inf")
-
-    if hotels:
-        hotels.sort(key=_hotel_price)
-        valid_prices = [_hotel_price(h) for h in hotels if _hotel_price(h) < float("inf")]
-        min_p = min(valid_prices) if valid_prices else None
-        for h in hotels:
-            h["is_lowest_price"] = (min_p is not None and _hotel_price(h) == min_p)
-
-        hotel_rows = []
-        for h in hotels:
-            dest_city = h.get("destination_city") or h.get("city") or (destinations[0] if destinations else "")
-            name = h.get("property_name") or h.get("name", "Unknown Hotel")
-            cls = f"{h.get('hotel_class')}★" if h.get("hotel_class") else "N/A"
-            reviews_num = h.get("reviews_count") or h.get("reviews") or 0
-            rating = f"{h.get('rating', 'N/A')} ({reviews_num} reviews)" if h.get("rating") else "N/A"
-            p = h.get("rate_per_night") or h.get("price_per_night")
-            p_night = f"₹{float(p):,.2f}" if p else "Inquire"
-            tot = h.get("total_price") or h.get("total_rate")
-            tot_str = f"₹{float(tot):,.2f}" if tot else "—"
-            is_low = " (Lowest Rate ★)" if h.get("is_lowest_price") else ""
-            b_url = h.get("booking_url", "https://www.google.com/travel/hotels")
-            hotel_rows.append(
-                f"| {dest_city} | {name} | {cls} | {rating} | {p_night}{is_low} | {tot_str} | [Book Now]({b_url}) |"
-            )
-        hotels_table = (
-            "| Destination | Property Name | Star Class | Guest Rating | Nightly Rate | Total Stay Rate | Booking Channel |\n"
-            "|---|---|---|---|---|---|---|\n"
-            + "\n".join(hotel_rows)
-        )
-        lowest_h = hotels[0]
-        p0 = lowest_h.get("rate_per_night") or lowest_h.get("price_per_night")
-        low_text = f"Lowest Rate Highlight: {lowest_h.get('property_name') or lowest_h.get('name')} at ₹{float(p0):,.2f}/night.\n\n" if p0 else ""
-        canonical_sections["hotels"] = (
-            f"Found {len(hotels)} verified accommodations sorted in ascending order of price.\n\n"
-            f"{low_text}"
-            f"{hotels_table}\n\n"
-            f"All live rates and availability verified via Google Hotels."
-        )
-    elif not hotels and not canonical_sections.get("hotels"):
-        canonical_sections["hotels"] = (
-            "### Accommodations\n\n"
-            "**No accommodations found matching your exact search filters.**\n\n"
-            "> Please check alternative dates or nearby districts."
-        )
-
-    # 6. Fallback Routes
-    if not routes and len(destinations) > 1:
-        for idx in range(len(destinations) - 1):
-            routes.append({
-                "origin": destinations[idx],
-                "destination": destinations[idx + 1],
-                "distance_km": 130 + idx * 35,
-                "duration_text": "3h 30m",
-                "highway": "National Highway Scenic Corridor",
-                "key_stops": [f"{destinations[idx]} Outskirts", "Midway Viewpoint", f"{destinations[idx + 1]} Entrance"],
-            })
-
-    # 7. Weather handling & Day-by-Day Forecast Table
-    if not weather:
-        weather = [
-            {
-                "city": city,
-                "region": "Travel Region",
-                "temperature_c": 24,
-                "condition": "Pleasant & Clear",
-                "humidity": 55,
-                "feels_like_c": 24,
-                "observation_timestamp": "Live Observation",
-                "classification": "Optimal sightseeing conditions. Light breathable clothing recommended.",
-            }
-            for city in destinations
-        ]
-
-    # Generate comprehensive Day-by-Day Weather Table in canonical sections
-    weather_tables = []
-    for w in weather:
-        daily = w.get("daily_forecast") or []
-        w_city = w.get("city", "Destination")
-        if daily:
-            rows = []
-            for d in daily:
-                d_day = f"Day {d.get('day_number', '')}"
-                d_date = d.get("formatted_date") or d.get("date")
-                temp_range = f"{d.get('temp_min_c')}°C – {d.get('temp_max_c')}°C"
-                cond = d.get("condition", "Pleasant")
-                rain = f"{d.get('precipitation_probability', 0)}%"
-                rec = d.get("recommendation", "Great for outdoor activities.")
-                rows.append(f"| {d_day} ({d_date}) | {temp_range} | {cond} | {rain} | {rec} |")
-
-            table = (
-                f"### Day-by-Day Weather Forecast: {w_city} ({w.get('start_date', start_date)} to {w.get('end_date', end_date)})\n\n"
-                f"| Day & Date | Low / High Temp | Condition | Rain Chance | Sightseeing Recommendation |\n"
-                f"|---|---|---|---|---|\n"
-                + "\n".join(rows)
-            )
-            weather_tables.append(table)
-
-    if weather_tables:
-        weather_md = "\n\n".join(weather_tables)
-        canonical_sections["weather"] = weather_md
-
-    # Format canonical_sections["itinerary"] to always reflect all covered attractions and rest day
-    if itinerary_days:
-        formatted_day_blocks = []
-        for d in itinerary_days:
-            w_str = f" • Weather: {d['weather']['temp_range']}, {d['weather']['condition']}" if d.get("weather") and d["weather"].get("temp_range") else ""
-            acts_str = "\n".join([f"- {a['time']}: {a['title']} — {a['description']}" for a in d.get("activities", [])])
-            formatted_day_blocks.append(
-                f"Day {d['day']} – {d['date']} ({d['destination']}){w_str}\n{d['title']}\nSummary: {d['summary']}\n{acts_str}"
-            )
-        days_md = "\n\n".join(formatted_day_blocks)
-        if weather_tables:
-            canonical_sections["itinerary"] = f"{weather_md}\n\n---\n\n{days_md}"
-        else:
-            canonical_sections["itinerary"] = days_md
-
-    # 7b. Curated Attractions / Famous Places Section
-    if attractions and not canonical_sections.get("attractions"):
-        place_rows = []
-        for p in attractions:
-            p_name = p.get("name") or "Famous Landmark"
-            p_rating = p.get("rating", "5.0")
-            cats = p.get("categories") or ([p["category"]] if p.get("category") else [])
-            cat_str = ", ".join(str(c) for c in cats) if cats else "Sightseeing"
-            desc = p.get("description") or p.get("address") or ""
-            place_rows.append(f"| {p_name} | ⭐ {p_rating}/5 | {cat_str} | {desc} |")
-        canonical_sections["attractions"] = (
-            "### Curated Destination Attractions & Famous Places\n\n"
-            "| Landmark / Attraction | Rating | Category | Details |\n"
-            "|---|---|---|---|\n"
-            + "\n".join(place_rows)
-        )
-
-    # 8. Budget Calculation derived from actual verified flights, hotels, and daily expenses
-    budget_data = _calculate_budget_breakdown(
-        sections.get("Estimated Budget", "") or sections.get("Budget", ""),
-        user_budget,
-        flights,
-        hotels,
-        travelers,
-        duration_days,
-        destinations,
-    )
-
-    if budget_data and budget_data.get("categories"):
-        cat_rows = []
-        for c in budget_data["categories"]:
-            cat_rows.append(
-                f"| {c['name']} | ₹{c['amount']:,} | {c['percentage']}% | {c.get('notes', '—')} |"
-            )
-        status_line = (
-            f"Within Budget (Surplus reserve buffer: ₹{budget_data['difference']:,})"
-            if budget_data["is_within_budget"]
-            else f"Budget Deficit (Exceeded by ₹{budget_data['difference']:,})"
-        )
-        canonical_sections["budget"] = (
-            "### Itemized Mathematical Budget Breakdown\n\n"
-            "| Expense Category | Amount (INR) | Share (%) | Calculation Notes |\n"
-            "|---|---|---|---|\n"
-            + "\n".join(cat_rows)
-            + f"\n| **Total Estimated Cost** | **₹{budget_data['estimated_total']:,}** | **100%** | **{status_line}** |\n\n"
-            f"**Mathematical Comparison Against Target Budget:**\n"
-            f"- Target User Budget: ₹{int(user_budget):,}\n"
-            f"- Total Estimated Cost: ₹{budget_data['estimated_total']:,}\n"
-            f"- Financial Verdict: **{budget_data['status_label']}** ({status_line})\n"
-        )
+    bundled = any(f.get("journey_scope") == "round_trip" for f in flights)
+    roundtrip = bool(return_flights or bundled or re.search(r"round[- ]?trip|return flight", user_goal, re.I)
+                     or any(f.get("round_trip_requested") for f in flights))
+    if form is not None:
+        roundtrip = form.trip_type == "roundtrip"
+    trip_type = "roundtrip" if roundtrip else "oneway"
+    if roundtrip and flights and not bundled and not (outbound_flights and return_flights):
+        outcomes.append("partial")
+    if not outcomes:
+        status = "estimated"
+    elif "partial" in outcomes or len(set(outcomes)) > 1 and "ok" in outcomes:
+        status = "partial"
+    elif "failure" in outcomes:
+        status = "provider_failure"
+    else:
+        status = "complete" if "ok" in outcomes else "no_matches"
+    budget_data = _calculate_budget_breakdown("", user_budget, flights, hotels, travelers,
+                                              duration_days, destinations, trip_type, currency, group,
+                                              hotel_requests=searches["search_hotels"],
+                                              flight_requests=searches["search_flights"],
+                                              incomplete=incomplete, trip_start=start_date, trip_end=end_date)
+    for day in itinerary_days:
+        day["provenance"] = "estimated"
+    if not roundtrip and duration_days > 1:
+        last = itinerary_days[-1]
+        last.update(title="Rest and departure planning", transit=None, activities=last["activities"][:2])
+    for key, records in (("flights", flights), ("hotels", hotels)):
+        canonical_sections[key] = "\n".join(
+            f"- {r.get('airline') or r.get('name') or key} · {r.get('price_source', 'unavailable')} "
+            f"({r.get('fare_scope') or r.get('room_scope') or 'unknown'} coverage)" for r in records)
+    canonical_sections["budget"] = "\n".join(
+        f"- {c['name']} · {c['provenance']} " +
+        (f"{c['amount']} {c['currency']}" if c["amount"] is not None else "")
+        for c in budget_data["categories"])
 
     clean_title = f"{duration_days}-Day {', '.join(destinations[:3])} Journey"
 
@@ -550,12 +287,12 @@ def extract_structured_trip_data(
         },
         "travelers": {
             "count": travelers,
-            "label": f"{travelers} Adult{'s' if travelers > 1 else ''}",
+            "label": f"{travelers} travelers",
         },
-        "status": "Verified Plan",
+        "status": status, "occupancy": group.details(), "narrative_source": "generated",
         "overview": overview_text,
         "itinerary": itinerary_days,
-        "trip_type": "roundtrip" if return_flights else "oneway",
+        "trip_type": trip_type,
         "flights": flights,
         "outbound_flights": outbound_flights,
         "return_flights": return_flights,
@@ -613,9 +350,9 @@ def _parse_itinerary_days(
         for w in weather:
             daily = w.get("daily_forecast") or []
             for df in daily:
-                if df.get("day_number") == day_num or (target_date_str and df.get("date") == target_date_str):
+                if target_date_str and df.get("date") == target_date_str:
                     return {
-                        "temp_range": f"{df.get('temp_min_c')}°C – {df.get('temp_max_c')}°C",
+                        **df,
                         "condition": df.get("condition"),
                         "recommendation": df.get("recommendation"),
                     }
@@ -645,7 +382,7 @@ def _parse_itinerary_days(
             activities.append({
                 "time": "Morning",
                 "title": f"Arrival from {origin_clean} & Hotel Check-in",
-                "description": f"Morning flight arrival from {origin_clean}. Private transfer to your hotel accommodation in {city}, check in, and unpack comfortably.",
+                "description": f"Allow time to arrive from {origin_clean} and arrange a transfer to your accommodation in {city}.",
                 "tag": "Arrival & Check-in",
             })
             if len(day_atts) >= 1:
@@ -788,8 +525,8 @@ def _parse_itinerary_days(
                 "from": prev_city,
                 "to": city,
                 "mode": "Private AC Vehicle",
-                "distance": "135 km",
-                "duration": "3h 30m",
+                "distance": None,
+                "duration": None,
             } if has_transit else None,
         })
 
@@ -819,7 +556,7 @@ def _parse_itinerary_days(
                 {
                     "time": "Evening",
                     "title": f"Airport Transfer & Return Flight to {origin_clean}",
-                    "description": f"Private transfer to the airport or station for your scheduled flight back to {origin_clean}. Board your return transit relaxed and recharged.",
+                    "description": f"Private transfer to the airport or station for your possible flight back to {origin_clean}. Board your return transit relaxed and recharged.",
                     "tag": "Return Journey",
                 },
             ],
@@ -835,194 +572,197 @@ def _parse_itinerary_days(
 
 
 def _calculate_budget_breakdown(
-    budget_section: str,
-    user_budget: float,
-    flights: list,
-    hotels: list,
-    travelers: int,
-    duration_days: int = 7,
-    destinations: list[str] = None,
-) -> dict[str, Any]:
-    """
-    Calculates an accurate, ground-truth budget breakdown derived from:
-    1. Genuine verified flight fares (outbound + return for all travelers).
-    2. Real verified hotel room rates (nightly rate * nights * required rooms).
-    3. Realistic local cab & airport transfer transit expenses.
-    4. Realistic daily dining costs per adult.
-    5. Actual sightseeing & entry permits for covered attractions.
-    6. Reasonable incidentals / taxes buffer.
-    """
-    travelers = max(1, travelers)
-    duration_days = max(1, duration_days)
-    nights = max(1, duration_days - 1)
-    rooms = max(1, (travelers + 1) // 2)
-    tour_days = max(1, duration_days - 1)
+    budget_section, user_budget, flights, hotels, travelers, duration_days=7,
+    destinations=None, trip_type=None, currency="INR", occupancy=None, *,
+    hotel_requests=(), flight_requests=(), incomplete=(), trip_start=None, trip_end=None,
+):
+    """Round each category once to two decimals, then sum compatible categories."""
+    from decimal import Decimal, ROUND_HALF_UP
+    from app.schemas.pricing import positive, stay_length
 
-    # 1. Flights Calculation
-    actual_flight_cost = 0
-    flight_note = ""
-    is_round_trip = True
+    def money(value):
+        return Decimal(str(value)).quantize(Decimal(".01"), rounding=ROUND_HALF_UP)
 
-    def _extract_f_price(f_dict: dict[str, Any]) -> float:
-        p = f_dict.get("price")
+    categories = []
+    subtotal = Decimal(0)
+    colors = ["#1B4332", "#2D6A4F", "#40916C", "#52B788", "#74C69D", "#B7E4C7"]
+
+    def add(name, value, unit, provenance, basis, source=None):
+        nonlocal subtotal
+        amount = money(value) if value is not None else None
+        if amount is not None and unit == currency:
+            subtotal += amount
+        categories.append(dict(name=name, currency=unit, provenance=provenance, source=source,
+                               amount=float(amount) if amount is not None else None,
+                               notes=basis, basis=basis, color=colors[len(categories)]))
+
+    # Direction alone cannot identify an itinerary. Inspect even unpriced routes.
+    flight_searches = {(r.get("departure_iata"), r.get("arrival_iata"), r.get("flight_date"),
+                        r.get("return_date")) for r in flight_requests}
+    uncertain_flights = "search_flights" in incomplete
+    routes = {}
+    # Use one compatible quote per leg, never combine alternative itineraries.
+    legs = {}
+    for f in flights:
+        scope = f.get("fare_scope")
+        journey = f.get("journey_scope")
+        key = "round_trip" if journey == "round_trip" else f.get("direction", "outbound")
+        route = (f.get("origin"), f.get("destination"), f.get("departure_date"),
+                 f.get("return_departure_date"), f.get("leg_id"))
+        if routes.setdefault(key, route) != route:
+            uncertain_flights = True
+        value = f.get("total_round_trip_price") if key == "round_trip" else None
+        value = value if value is not None else f.get("price")
+        if (scope not in ("group", "per_passenger") or not positive(value)
+                or journey not in ("one_way", "round_trip") or not f.get("currency")
+                or f.get("route_match") is False or f.get("price_source") not in ("retrieved", "estimated")
+                or (scope == "group" and f.get("passenger_count") not in (None, travelers))):
+            continue
+        factor = travelers if scope == "per_passenger" else 1
+        legs.setdefault(key, (Decimal(str(value)) * factor, f, f"{key} {value} × {factor} ({scope})"))
+
+    roundtrip = trip_type in ("roundtrip", "round-trip") or (
+        not trip_type and ("round_trip" in legs or "return" in legs))
+    required = ["outbound"]
+    if roundtrip:
+        required = ["round_trip"] if "round_trip" in legs else ["outbound", "return"]
+    if any(r.get("return_date") for r in flight_requests) and not roundtrip:
+        uncertain_flights = True
+    if set(routes) - set(required):
+        uncertain_flights = True
+    if "outbound" in routes and "return" in routes:
+        origin, destination = routes["outbound"][:2]
+        if routes["return"][:2] != (destination, origin):
+            uncertain_flights = True
+    if len(flight_searches) > 1:
+        # Separate searches can prove a normal return journey only when
+        # both directed routes and dates match the requested searches.
+        covered = {(a, b, day, None) for a, b, day, _, _ in routes.values() if a and b and day}
+        if set(routes) != {"outbound", "return"} or flight_searches != covered:
+            uncertain_flights = True
+    selected = [legs[k] for k in required if k in legs]
+    if selected and len({f["currency"] for _, f, _ in selected}) == 1:
+        provenance = "estimated" if any(f["price_source"] == "estimated" for _, f, _ in selected) else "retrieved"
+        if len(selected) != len(required) or uncertain_flights:
+            provenance = "partial"
+        add("Flights", sum(v for v, _, _ in selected), selected[0][1]["currency"], provenance,
+            " + ".join(note for _, _, note in selected)
+            + (" (incomplete journey coverage)" if provenance == "partial" else ""),
+            [f.get("provider") for _, f, _ in selected])
+    else:
+        add("Flights", None, None, "unavailable", "Missing comparable fares or passenger coverage")
+
+    def stay_key(row):
+        city = row.get("city") or row.get("destination_city") or ""
+        return (city.strip().casefold(), row.get("check_in_date"), row.get("check_out_date"))
+
+    # A city alone does not imply a required number of nights. Only combine
+    # disjoint dated windows. Keep at most one compatible quote per window.
+    windows = {stay_key(r) for r in hotel_requests}
+    windows.update(stay_key(h) for h in hotels)
+    cities = {d.strip().casefold() for d in destinations or ()}
+    multi = len(windows) > 1 or len(cities) > 1
+    uncertain = "search_hotels" in incomplete
+    offers = {}
+    for h in hotels:
+        key = stay_key(h)
+        if key in offers:
+            continue
+        scope = h.get("room_scope")
+        if scope not in ("all_rooms", "per_room") or not h.get("currency") or h.get("price_source") not in ("retrieved", "estimated"):
+            continue
+        group = occupancy or Occupancy(adults=h.get("adults", travelers), requested_rooms=h.get("requested_rooms"))
+        if h.get("effective_rooms", group.effective_rooms) != group.effective_rooms:
+            continue
+        rooms = group.effective_rooms if scope == "per_room" else 1
         try:
-            return float(p) if p is not None and float(p) > 0 else 0.0
-        except (ValueError, TypeError):
-            return 0.0
+            nights = stay_length(h.get("check_in_date"), h.get("check_out_date")) or h.get("nights")
+        except (TypeError, ValueError):
+            continue
+        value = h.get("total_price")
+        periods = 1
+        basis = "stay"
+        if not positive(value):
+            value = h.get("price_per_night")
+            if multi and nights is None:
+                continue
+            periods = nights if nights is not None else duration_days - 1
+            basis = "nightly" if nights else "nightly assuming days minus one"
+        if not positive(value) or not positive(periods):
+            continue
+        source = "estimated" if (basis.endswith("minus one") or
+                 (scope == "per_room" and group.requested_rooms is None)) else h["price_source"]
+        amount = Decimal(str(value)) * Decimal(str(periods)) * rooms
+        offers[key] = dict(city=h.get("city") or h.get("destination_city"),
+                           check_in_date=key[1], check_out_date=key[2], room_scope=scope,
+                           currency=h["currency"], amount=amount, provenance=source,
+                           basis=f"{value} × {periods} ({basis}) × {rooms} ({scope})",
+                           source=h.get("data_source"))
 
-    valid_flights = [f for f in (flights or []) if _extract_f_price(f) > 0]
-    outbound_fls = [f for f in valid_flights if f.get("direction") != "return"]
-    return_fls = [f for f in valid_flights if f.get("direction") == "return"]
-
-    if outbound_fls and return_fls:
-        out_min = min(outbound_fls, key=_extract_f_price)
-        ret_min = min(return_fls, key=_extract_f_price)
-        out_p = _extract_f_price(out_min)
-        ret_p = _extract_f_price(ret_min)
-        per_person = out_p + ret_p
-        actual_flight_cost = round(per_person * travelers)
-        flight_note = f"Verified round-trip fare ({out_min.get('airline', 'Air')} ₹{int(out_p):,} + {ret_min.get('airline', 'Air')} ₹{int(ret_p):,}) × {travelers} traveler{'s' if travelers > 1 else ''}"
-    elif valid_flights:
-        lowest_f = min(valid_flights, key=_extract_f_price)
-        f_price = _extract_f_price(lowest_f)
-        if lowest_f.get("is_round_trip") or lowest_f.get("return_journey"):
-            actual_flight_cost = round(f_price * travelers)
-            flight_note = f"Verified round-trip fare from {lowest_f.get('airline', 'Airline')} ({lowest_f.get('flight_number', 'Flight')}) at ₹{int(f_price):,} × {travelers} traveler{'s' if travelers > 1 else ''}"
-        else:
-            actual_flight_cost = round(f_price * 2 * travelers)
-            flight_note = f"Verified outbound fare ₹{int(f_price):,} + estimated return ₹{int(f_price):,} × {travelers} traveler{'s' if travelers > 1 else ''}"
+    if multi:
+        if windows - offers.keys() or not cities.issubset({k[0] for k in offers}):
+            uncertain = True
+        dated = [row for key, row in offers.items() if all(key)]
+        if len(dated) != len(offers):
+            uncertain = True
+        ordered = sorted(dated, key=lambda row: row["check_in_date"])
+        stays = []
+        for row in ordered:
+            if stays and row["check_in_date"] != stays[-1]["check_out_date"]:
+                uncertain = True
+                if row["check_in_date"] < stays[-1]["check_out_date"]:
+                    continue
+            stays.append(row)
+        if not stays and offers:
+            # Undated quotes may overlap. Retain a single known amount only.
+            stays.append(next(iter(offers.values())))
+        elif stays:
+            first, last = stays[0]["check_in_date"], stays[-1]["check_out_date"]
+            if (stay_length(first, last) != duration_days - 1
+                    or (trip_start and not trip_start.startswith("Day ") and trip_start != first)
+                    or (trip_end and not trip_end.startswith("Day ") and trip_end != last)):
+                uncertain = True
     else:
-        est_fare = 5500 * 2
-        actual_flight_cost = round(est_fare * travelers)
-        flight_note = f"Standard domestic round-trip airfare estimate at ₹{est_fare:,} × {travelers} traveler{'s' if travelers > 1 else ''}"
+        stays = list(offers.values())
+        if stays:
+            start, end = stays[0]["check_in_date"], stays[0]["check_out_date"]
+            # An explicit accommodation window takes precedence over travel dates.
+            # Day labels and a duration alone do not require an overnight stay.
+            explicit = any(all(stay_key(r)) for r in hotel_requests)
+            if not explicit and trip_start and trip_end and not (
+                    trip_start.startswith("Day ") or trip_end.startswith("Day ")):
+                if trip_start != trip_end and (start, end) != (trip_start, trip_end):
+                    uncertain = True
 
-    # 2. Hotels Calculation
-    actual_hotel_cost = 0
-    hotel_note = ""
-
-    def _extract_h_price(h_dict: dict[str, Any]) -> float:
-        for k in ("rate_per_night", "price_per_night", "price", "total_price", "total_rate"):
-            v = h_dict.get(k)
-            if v is not None:
-                if isinstance(v, (int, float)) and float(v) > 0:
-                    return float(v)
-                if isinstance(v, str):
-                    cleaned = re.sub(r"[^\d.]", "", v)
-                    if cleaned:
-                        try:
-                            f = float(cleaned)
-                            if f > 0:
-                                return f
-                        except ValueError:
-                            pass
-        return 0.0
-
-    valid_hotels = [h for h in (hotels or []) if _extract_h_price(h) > 0]
-    if valid_hotels:
-        lowest_h = min(valid_hotels, key=_extract_h_price)
-        h_name = lowest_h.get("property_name") or lowest_h.get("name") or "Verified Hotel"
-        rate_night = lowest_h.get("rate_per_night") or lowest_h.get("price_per_night")
-        tot_rate = lowest_h.get("total_price") or lowest_h.get("total_rate")
-
-        if rate_night and float(re.sub(r"[^\d.]", "", str(rate_night)) or 0) > 0:
-            p_night = float(re.sub(r"[^\d.]", "", str(rate_night)))
-            actual_hotel_cost = round(p_night * nights * rooms)
-            hotel_note = f"Verified stay at {h_name} at ₹{int(p_night):,}/night × {nights} nights × {rooms} room{'s' if rooms > 1 else ''}"
-        elif tot_rate and float(re.sub(r"[^\d.]", "", str(tot_rate)) or 0) > 0:
-            tot_p = float(re.sub(r"[^\d.]", "", str(tot_rate)))
-            actual_hotel_cost = round(tot_p * rooms)
-            hotel_note = f"Verified total stay package at {h_name} for ₹{int(tot_p):,} × {rooms} room{'s' if rooms > 1 else ''}"
-        else:
-            p_night = _extract_h_price(lowest_h)
-            actual_hotel_cost = round(p_night * nights * rooms)
-            hotel_note = f"Verified stay at {h_name} at ₹{int(p_night):,}/night × {nights} nights × {rooms} room{'s' if rooms > 1 else ''}"
+    units = {row["currency"] for row in stays}
+    unit = next(iter(units)) if len(units) == 1 else currency
+    compatible = [row for row in stays if row["currency"] == unit]
+    if compatible:
+        provenance = "estimated" if any(r["provenance"] == "estimated" for r in stays) else "retrieved"
+        basis = " + ".join(row["basis"] for row in compatible)
+        if uncertain or len(units) > 1:
+            provenance = "partial"
+            basis += " (incomplete stay or currency coverage)"
+        add("Hotels & Accommodations", sum(r["amount"] for r in compatible), unit, provenance,
+            basis, [r["source"] for r in compatible] if multi else compatible[0]["source"])
     else:
-        default_nightly = 3200
-        actual_hotel_cost = round(default_nightly * nights * rooms)
-        hotel_note = f"Curated 3-star boutique stay estimate at ₹{default_nightly:,}/night × {nights} nights × {rooms} room{'s' if rooms > 1 else ''}"
+        add("Hotels & Accommodations", None, None, "unavailable", "Missing comparable stay or room coverage")
+    categories[-1]["stays"] = [dict(row, amount=float(row["amount"])) for row in stays]
 
-    # 3. Cab & Local Transit
-    actual_transport_cost = round(2400 + (1000 * duration_days))
-    transport_note = f"Dedicated AC airport transfers (₹2,400) + daily local city cabs (₹1,000/day × {duration_days} days)"
-
-    # 4. Food & Dining
-    actual_food_cost = round(1100 * travelers * duration_days)
-    food_note = f"Comprehensive daily dining estimate at ~₹1,100/day per adult across {duration_days} days"
-
-    # 5. Sightseeing & Entry Tickets
-    actual_sightseeing_cost = round(500 * travelers * tour_days)
-    sightseeing_note = f"All landmark entry tickets, museum passes & garden permits across {tour_days} touring days"
-
-    # 6. Buffer / Miscellaneous & Taxes
-    actual_misc_cost = round(1000 + (300 * travelers * duration_days))
-    misc_note = "Local tips, porterage, GST on services, and emergency contingency buffer"
-
-    # Total and comparisons
-    total_est = (
-        actual_flight_cost
-        + actual_hotel_cost
-        + actual_transport_cost
-        + actual_food_cost
-        + actual_sightseeing_cost
-        + actual_misc_cost
-    )
-
-    diff = abs(round(user_budget - total_est))
-    is_within = total_est <= user_budget
-
-    categories = [
-        {
-            "name": f"Flights ({'Round-Trip' if is_round_trip else 'One-Way'})",
-            "amount": actual_flight_cost,
-            "percentage": round((actual_flight_cost / total_est) * 100, 1) if total_est else 0,
-            "color": "#1B4332",
-            "notes": flight_note,
-        },
-        {
-            "name": f"Hotels & Accommodations ({nights} Nights, {rooms} Room{'s' if rooms > 1 else ''})",
-            "amount": actual_hotel_cost,
-            "percentage": round((actual_hotel_cost / total_est) * 100, 1) if total_est else 0,
-            "color": "#2D6A4F",
-            "notes": hotel_note,
-        },
-        {
-            "name": "Cab & Local Transit",
-            "amount": actual_transport_cost,
-            "percentage": round((actual_transport_cost / total_est) * 100, 1) if total_est else 0,
-            "color": "#40916C",
-            "notes": transport_note,
-        },
-        {
-            "name": "Food & Dining",
-            "amount": actual_food_cost,
-            "percentage": round((actual_food_cost / total_est) * 100, 1) if total_est else 0,
-            "color": "#52B788",
-            "notes": food_note,
-        },
-        {
-            "name": "Sightseeing & Entry Tickets",
-            "amount": actual_sightseeing_cost,
-            "percentage": round((actual_sightseeing_cost / total_est) * 100, 1) if total_est else 0,
-            "color": "#74C69D",
-            "notes": sightseeing_note,
-        },
-        {
-            "name": "Buffer / Miscellaneous & Taxes",
-            "amount": actual_misc_cost,
-            "percentage": round((actual_misc_cost / total_est) * 100, 1) if total_est else 0,
-            "color": "#B7E4C7",
-            "notes": misc_note,
-        },
-    ]
-
-    return {
-        "user_budget": round(user_budget),
-        "estimated_total": total_est,
-        "currency": "INR",
-        "currency_symbol": "₹",
-        "difference": diff,
-        "is_within_budget": is_within,
-        "status_label": "Within Budget" if is_within else "Budget Deficit",
-        "status_color": "emerald" if is_within else "rose",
-        "categories": categories,
-    }
+    days = duration_days
+    add("Cab & Local Transit", 2400 + 1000 * days, "INR", "estimated", "2400 plus 1000/day", "local")
+    add("Food & Dining", 1100 * travelers * days, "INR", "estimated", "1100/person/day", "local")
+    add("Sightseeing & Entry Tickets", 500 * travelers * max(days-1, 1), "INR", "estimated",
+        "500/person/touring day (minimum one)", "local")
+    add("Miscellaneous", 1000 + 300 * travelers * days, "INR", "estimated", "1000 plus 300/person/day", "local")
+    complete = all(c["currency"] == currency and c["provenance"] in ("retrieved", "estimated") for c in categories)
+    difference = money(user_budget) - subtotal if complete and user_budget is not None else None
+    within = difference >= 0 if difference is not None else None
+    for c in categories:
+        c["percentage"] = round(100 * c["amount"] / float(subtotal), 1) if complete else None
+    return dict(user_budget=user_budget, currency=currency, currency_symbol="₹" if currency == "INR" else currency,
+                estimated_total=float(subtotal) if complete else None, known_subtotal=float(subtotal),
+                provenance="estimated" if complete else "partial", categories=categories,
+                difference=float(difference) if difference is not None else None, is_within_budget=within,
+                status_label="Unknown" if within is None else ("Within estimate" if within else "Over estimate"),
+                status_color="gray" if within is None else ("emerald" if within else "rose"))

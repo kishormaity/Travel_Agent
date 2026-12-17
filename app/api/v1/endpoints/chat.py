@@ -25,7 +25,7 @@ class ChatApiRequest(BaseModel):
 class ChatApiResponse(BaseModel):
     conversation_id: str
     response: str
-    status: str = "success"
+    status: str = "estimated"
     structured_data: dict | None = None
 
 
@@ -38,7 +38,7 @@ def start_chat(payload, request, session, progress=None):
             user_goal=payload.message, final_response=text, execution_plan=result.get("execution_plan"),
             trip_id="trip-" + uuid4().hex,
         )
-        return {"conversation_id": cid, "response": text, "structured_data": data}
+        return {"conversation_id": cid, "response": text, "structured_data": data, "status": data.get("status", "estimated")}
 
     return request.app.state.service.submit(
         session, payload.conversation_id, payload.message, request.state.request_id, finish, progress
@@ -81,7 +81,7 @@ class ProgressBridge:
         try:
             result = job.result()
             terminal = {"type": "final_response", "content": result["response"],
-                        "structured_data": result["structured_data"]}
+                        "status": result.get("status", "estimated"), "structured_data": result["structured_data"]}
         except Exception as exc:
             terminal = {"type": "error", **failure(exc.status if isinstance(exc, Rejected) else 500, None)}
         self.send(terminal)

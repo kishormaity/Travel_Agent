@@ -15,17 +15,20 @@ def format_flight_results_for_response(flights: list) -> dict:
         return {
             "status": "NOT_FOUND",
             "message": "No flights found matching the requested criteria (cabin class, stops, or route).",
-            "recommendation": "Direct flights on this route may operate exclusively in Economy class. Advise traveler to check Economy class for direct non-stop flights or choose 'Any Stops' for connecting options.",
-            "verified_flight_options": []
+            "flight_options": []
         }
 
     formatted_options = []
-    for f in flights[:5]:
+    going = [f for f in flights if f.get("direction") != "return"]
+    returning = [f for f in flights if f.get("direction") == "return"]
+    for f in going[:5] + returning[:5]:
         is_rt = f.get("is_round_trip", False)
         opt = {
             "flight_type": "COMPLETE ROUND-TRIP ITINERARY" if is_rt else "ONE-WAY FLIGHT ONLY (Return not included)",
             "airline": f.get("airline"),
-            "total_price": f"{f.get('price')} {f.get('currency', 'INR')}",
+            "price": f.get("total_round_trip_price") if is_rt and f.get("total_round_trip_price") else f.get("price"), "currency": f.get("currency"),
+            "fare_scope": f.get("fare_scope", "unknown"), "direction": f.get("direction"),
+            "price_source": f.get("price_source"), "journey_scope": f.get("journey_scope"),
             "baggage": f.get("baggage"),
             "booking_url": f.get("booking_url"),
             "outbound_journey": {
@@ -42,20 +45,23 @@ def format_flight_results_for_response(flights: list) -> dict:
                 "route": f"{f.get('return_origin') or f.get('destination')} -> {f.get('return_destination') or f.get('origin')}",
                 "departure": f"{f.get('return_departure_date')} {f.get('return_departure_time')}",
                 "arrival": f"{f.get('return_arrival_date')} {f.get('return_arrival_time')}",
-                "flight_number": (f.get("flight_numbers", ["", ""])[1] if len(f.get("flight_numbers", [])) > 1 else None),
+                "flight_number": (f.get("inbound_segments") or [{}])[0].get("flight_number"),
                 "stops": f.get("inbound_stops", 0),
                 "airline": f.get("inbound_airline") or f.get("airline"),
             }
+        if f.get("direction") == "return" and not is_rt:
+            opt["flight_type"] = "RETURN LEG ONLY"
+            opt["return_journey"] = opt.pop("outbound_journey")
         formatted_options.append(opt)
 
     return {
-        "itinerary_type": "Round-Trip" if any(f.get("is_round_trip") for f in flights) else "One-Way",
-        "verified_flight_options": formatted_options
+        "itinerary_type": "Round-Trip" if any(f.get("is_round_trip") for f in flights) else ("Separate legs" if returning else "One-Way"),
+        "flight_options": formatted_options
     }
 
 
 def format_hotel_results_for_response(hotels: list) -> dict:
-    """Formats hotel results preserving verified property names, addresses, live rates, ratings, and room guidance."""
+    """Formats hotel results preserving supplied property names, addresses, live rates, ratings, and room guidance."""
     if not hotels or not isinstance(hotels, list):
         return {"accommodations": []}
 
@@ -74,13 +80,15 @@ def format_hotel_results_for_response(hotels: list) -> dict:
             "hotel_class": h.get("hotel_class"),
             "rating": h.get("rating"),
             "reviews": h.get("reviews"),
-            "price_per_night": h.get("price_per_night_formatted") or h.get("price_per_night"),
-            "total_price": h.get("total_price_formatted") or h.get("total_price"),
-            "currency": h.get("currency", "INR"),
+            "price_per_night": h.get("price_per_night"),
+            "total_price": h.get("total_price"),
+            "currency": h.get("currency"),
             "booking_url": h.get("booking_url"),
             "data_source": h.get("data_source", "places_service"),
             "live_rates_available": live_rates,
             "pricing_notice": h.get("pricing_notice", "Live room rates not provided; verify directly on booking sites."),
+            **{key: h.get(key) for key in ("requested_rooms", "effective_rooms", "provider_filters",
+                                          "occupancy_confirmed", "room_scope", "price_source", "nights")},
             "recommended_rooms": h.get("recommended_rooms"),
             "room_guidance": h.get("room_guidance"),
             "check_in_date": h.get("check_in_date"),
@@ -88,15 +96,15 @@ def format_hotel_results_for_response(hotels: list) -> dict:
         })
 
     if has_any_live_rates:
-        notice = "Live dynamic room rates and verified guest ratings retrieved via HasData Google Hotels."
+        notice = "Retrieved quotes require confirmation."
     else:
         notice = (
-            "Discovered verified properties via geographical places database. "
+            "Discovered properties via geographical places database. "
             "Live dynamic nightly pricing and real-time room availability require direct booking confirmation."
         )
 
     return {
-        "verified_properties": formatted,
+        "properties": formatted,
         "data_availability_notice": notice,
     }
 
@@ -117,11 +125,13 @@ def format_weather_results_for_response(weather_data: dict) -> dict:
                 "high_c": d.get("temp_max_c"),
                 "low_c": d.get("temp_min_c"),
                 "condition": d.get("condition"),
-                "rain_chance": f"{d.get('precipitation_probability', 0)}%",
+                "precipitation_probability": d.get("precipitation_probability"),
+                "data_type": d.get("data_type"), "source_date": d.get("source_date"),
                 "recommendation": d.get("recommendation"),
             })
 
     return {
+        "data_type": weather_data.get("data_type"), "observation_time": weather_data.get("observation_time"),
         "city": weather_data.get("city"),
         "region": weather_data.get("region"),
         "country": weather_data.get("country"),
@@ -230,46 +240,29 @@ class ResponseAgent:
         """Convert execution plan tasks into a compact JSON summary to minimize tokens while preserving critical flight pairing and accommodation transparency."""
         summary = []
         for task in execution_plan.tasks.values():
-            if task.tool_name == "search_flights" and isinstance(task.result, list):
-                res_val = format_flight_results_for_response(task.result)
-            elif task.tool_name == "search_hotels" and isinstance(task.result, list):
-                res_val = format_hotel_results_for_response(task.result)
-            elif task.tool_name == "get_current_weather":
-                raw_w = task.result.data if hasattr(task.result, "data") else task.result
-                if isinstance(raw_w, dict):
-                    res_val = format_weather_results_for_response(raw_w)
-                else:
-                    res_val = summarize_result_with_llm(task.result)
-            elif task.tool_name == "search_places":
-                raw_places = task.result.data if hasattr(task.result, "data") else task.result
-                if isinstance(raw_places, list):
-                    res_val = {
-                        "discovered_places_count": len(raw_places),
-                        "mandatory_instruction": (
-                            f"The itinerary MUST incorporate all {len(raw_places)} discovered attractions across "
-                            f"Days 1 to (N-1). Day N (the final return date) must have NO sightseeing activities and must "
-                            f"be strictly reserved for rest, packing, checkout, and return departure."
-                        ),
-                        "top_famous_attractions_rated_5": [
-                            {
-                                "name": p.get("name"),
-                                "rating": p.get("rating", 5.0),
-                                "rating_text": p.get("rating_text", "5.0 / 5 ⭐"),
-                                "categories": p.get("categories", []),
-                                "address": p.get("address"),
-                            }
-                            for p in raw_places if p.get("name")
-                        ],
-                    }
-                else:
-                    res_val = summarize_result_with_llm(task.result)
+            output = task.result.model_dump() if hasattr(task.result, "model_dump") else task.result
+            failed = task.status != "completed" or task.error or (
+                isinstance(output, dict) and (output.get("success") is False or output.get("error")))
+            raw = output.get("data", output) if isinstance(output, dict) else output
+            if failed:
+                res_val = {"status": "unavailable"}
+            elif task.tool_name == "search_flights" and isinstance(raw, list):
+                res_val = format_flight_results_for_response(raw)
+            elif task.tool_name == "search_hotels" and isinstance(raw, list):
+                res_val = format_hotel_results_for_response(raw)
+            elif task.tool_name == "get_current_weather" and isinstance(raw, dict):
+                res_val = format_weather_results_for_response(raw)
+            elif task.tool_name == "search_places" and isinstance(raw, list):
+                res_val = [{k: p.get(k) for k in ("name", "rating", "rating_scale", "reviews",
+                           "data_source", "address", "categories")} for p in raw if isinstance(p, dict)]
             else:
-                res_val = summarize_result_with_llm(task.result)
+                res_val = summarize_result_with_llm(raw)
 
             item = {
                 "tool": task.tool_name,
                 "description": task.description,
                 "result": res_val,
+                "result_status": (output.get("metadata") or {}).get("status") if isinstance(output, dict) else None,
             }
             if task.error:
                 item["error"] = "Tool unavailable"

@@ -249,7 +249,6 @@ def are_airports_equivalent(iata1: str, iata2: str) -> bool:
 
 
 AIRPORT_CODE_ALIASES: Dict[str, str] = {
-    "UDI": "UDR",  # UDI is Uberlandia, Brazil. In Indian queries for Udaipur, resolve to UDR
     "UDAIPUR": "UDR",
     "JODHPUR": "JDH",
     "JODHUR": "JDH",
@@ -260,11 +259,19 @@ AIRPORT_CODE_ALIASES: Dict[str, str] = {
 def resolve_airport_code(city_or_iata: str, context_hint: Optional[str] = None) -> Optional[str]:
     """
     Resolves a 3-letter IATA airport code from an airport code or city name.
-    Specifically guarantees Udaipur resolves to UDR and invalid codes like UDI are corrected to UDR.
     """
     if not city_or_iata:
         return None
     cleaned = city_or_iata.strip().upper()
+
+    explicit = re.search(r"\(([A-Z]{3})\)$", cleaned)
+    if explicit:
+        return explicit[1]
+    # GOA is Genoa. A city written as Goa maps to the domestic city default.
+    if cleaned == "GOA" and city_or_iata.strip() != "GOA":
+        return "GOI"
+    if re.fullmatch("[A-Z]{3}", cleaned):
+        return cleaned
 
     # Intercept known hallucinations and city names passed as codes
     if cleaned in AIRPORT_CODE_ALIASES:
@@ -279,7 +286,13 @@ def resolve_airport_code(city_or_iata: str, context_hint: Optional[str] = None) 
 
     city_lower = normalize_city_name(city_or_iata).lower()
     if city_lower in CITY_TO_AIRPORT:
-        return CITY_TO_AIRPORT[city_lower]
+        code = CITY_TO_AIRPORT[city_lower]
+        if "," in cleaned and code in KNOWN_AIRPORTS:
+            qualifier = cleaned.rsplit(",", 1)[1].strip()
+            aliases = {"UK": "UNITED KINGDOM", "GB": "UNITED KINGDOM", "IN": "INDIA", "USA": "UNITED STATES"}
+            if aliases.get(qualifier, qualifier) != KNOWN_AIRPORTS[code][1].upper():
+                return None
+        return code
 
     # Check typos
     city_typos = {

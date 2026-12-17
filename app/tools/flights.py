@@ -56,7 +56,8 @@ def search_flights(
                 data=[],
                 metadata={"notice": notice, "status": "NOT_FOUND"}
             )
-        return ToolResult(success=True, data=all_flights)
+        return ToolResult(success=True, data=all_flights, metadata={"status": res_dict.get("status"),
+            "leg_errors": res_dict.get("leg_errors", [])})
 
     res = agent.execute(
         departure_iata=departure_iata,

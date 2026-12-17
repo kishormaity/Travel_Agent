@@ -1,3 +1,4 @@
+from app.schemas.pricing import positive
 import httpx
 from loguru import logger
 from app.config import CURRENCY_API_BASE_URL
@@ -29,15 +30,23 @@ class CurrencyService:
             Dictionary containing conversion result.
         """
 
-        if not from_currency.strip() or not to_currency.strip():
+        supported = "AUD BRL CAD CHF CNY CZK DKK EUR GBP HKD HUF IDR ILS INR ISK JPY KRW MXN MYR NOK NZD PHP PLN RON SEK SGD THB TRY USD ZAR".split()
+        from_currency = str(from_currency).strip().upper()
+        to_currency = str(to_currency).strip().upper()
+        if from_currency not in supported or to_currency not in supported:
             raise ValueError(
-                "Source and target currencies cannot be empty."
+                "Unsupported currency code."
             )
 
-        if amount <= 0:
+        if positive(amount) is None:
             raise ValueError(
                 "Amount must be greater than zero."
             )
+
+        if from_currency == to_currency:
+            return dict(amount=amount, from_currency=from_currency, to_currency=to_currency,
+                        converted_amount=amount, exchange_rate=1.0, provider=None,
+                        rate_type="identity", date=None)
 
         endpoint = f"{self.base_url}/latest"
 
@@ -73,6 +82,9 @@ class CurrencyService:
 
                 converted_amount = validated.rates[to_currency.upper()]
 
+                if (validated.amount != amount or validated.base != from_currency
+                        or not positive(converted_amount) or not positive(converted_amount / amount)):
+                    raise ValueError("Invalid reference conversion")
                 logger.info(
                     f"Currency converted successfully: "
                     f"{amount} {from_currency.upper()} -> "
@@ -80,7 +92,7 @@ class CurrencyService:
                 )
 
                 return {
-                    "amount": validated.amount,
+                    "amount": amount, "rate_type": "daily_reference", "provider": "Frankfurter",
                     "from_currency": validated.base,
                     "to_currency": to_currency.upper(),
                     "converted_amount": converted_amount,

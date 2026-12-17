@@ -26,10 +26,10 @@ def test_udaipur_resolves_to_udr():
     assert resolve_airport_code("udr") == "UDR"
 
 
-def test_invalid_udi_code_corrected_to_udr():
-    """Verify that hallucinated/invalid code 'UDI' is corrected to 'UDR'."""
-    assert resolve_airport_code("UDI") == "UDR"
-    assert resolve_airport_code("udi") == "UDR"
+def test_valid_udi_code_preserved():
+    """UDI and UDR identify different airports."""
+    assert resolve_airport_code("UDI") == "UDI"
+    assert resolve_airport_code("udi") == "UDI"
 
 
 def test_jodhpur_and_jaipur_airport_codes():
@@ -41,8 +41,8 @@ def test_jodhpur_and_jaipur_airport_codes():
     assert resolve_airport_code("jaipur") == "JAI"
 
 
-def test_flight_agent_intercepts_udi_destination():
-    """Verify that FlightAgent automatically corrects arrival_iata='UDI' to 'UDR'."""
+def test_flight_agent_preserves_udi_destination():
+    """Preserve exact IATA through MCP dispatch."""
     FlightAgent.clear_cache()
     agent = FlightAgent()
 
@@ -57,14 +57,13 @@ def test_flight_agent_intercepts_udi_destination():
 
         agent.execute(
             departure_iata="DEL",
-            arrival_iata="UDI",  # Invalid hallucinated code
+            arrival_iata="UDI",
             flight_date="2026-12-10",
             bypass_cache=True,
         )
 
-        # Assert remote MCP tool was called with UDR, not UDI
         call_args = mock_exec.call_args[1]["arguments"]
-        assert call_args["destination"] == "UDR"
+        assert call_args["destination"] == "UDI"
         assert call_args["origin"] == "DEL"
 
 
@@ -129,7 +128,7 @@ def test_format_flight_results_pairs_outbound_and_return():
 
     summary = format_flight_results_for_response([raw_flight])
     assert summary["itinerary_type"] == "Round-Trip"
-    opt = summary["verified_flight_options"][0]
+    opt = summary["flight_options"][0]
     assert opt["flight_type"] == "COMPLETE ROUND-TRIP ITINERARY"
     assert "outbound_journey" in opt
     assert "return_journey" in opt
@@ -158,7 +157,7 @@ def test_format_flight_results_distinguishes_one_way():
 
     summary = format_flight_results_for_response([raw_flight])
     assert summary["itinerary_type"] == "One-Way"
-    opt = summary["verified_flight_options"][0]
+    opt = summary["flight_options"][0]
     assert "ONE-WAY" in opt["flight_type"]
     assert "return_journey" not in opt
     assert opt["outbound_journey"]["route"] == "DEL -> UDR"
@@ -169,27 +168,28 @@ def test_format_flight_results_distinguishes_one_way():
 # ==============================================================================
 
 def test_task_equivalence_checker():
-    """Verify that tasks with identical semantic operations evaluate as equivalent."""
+    """Phase B only permits reuse of identical canonical tool inputs."""
+    assert _is_task_equivalent("search_hotels", {"city": "Jaipur"}, "search_hotels", {"city": "Jaipur"})
     assert _is_task_equivalent(
         "search_flights", {"departure_iata": "DEL", "arrival_iata": "JAI", "flight_date": "2026-12-10"},
         "search_flights", {"departure_iata": "del", "arrival_iata": "JAI", "flight_date": "2026-12-10"}
-    ) is True
+    ) is False
 
-    # Hallucinated UDI resolves to UDR, matching UDR task
+    # Different airports must never share a result.
     assert _is_task_equivalent(
         "search_flights", {"departure_iata": "DEL", "arrival_iata": "UDR", "flight_date": "2026-12-10"},
         "search_flights", {"departure_iata": "DEL", "arrival_iata": "UDI", "flight_date": "2026-12-10"}
-    ) is True
+    ) is False
 
     assert _is_task_equivalent(
         "search_hotels", {"city": "Jaipur"},
         "search_hotels", {"city": "jaipur"}
-    ) is True
+    ) is False
 
     assert _is_task_equivalent(
         "get_current_weather", {"city": "Jodhpur"},
         "get_current_weather", {"city": "jodhur"}
-    ) is True
+    ) is False
 
 
 def test_completed_tasks_not_re_executed_during_replanning():

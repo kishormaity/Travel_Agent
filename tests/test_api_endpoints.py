@@ -37,6 +37,7 @@ def test_get_trip_default(api_client):
     data = res.json()
     assert "trip_id" in data
     assert "structured_data" in data
+    assert data["status"] == data["structured_data"]["status"] == "estimated"
     assert data["destination"] == "Kochi, Munnar, Alleppey, Kerala"
     assert data["travelers"] == 3
     assert data["budget"] == 90000.0

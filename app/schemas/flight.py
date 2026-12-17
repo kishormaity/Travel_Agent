@@ -1,4 +1,4 @@
-from typing import Any, Dict, List, Optional
+from typing import Literal, Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 
 
@@ -75,7 +75,10 @@ class NormalizedFlightOffer(BaseModel):
     duration_formatted: str = ""
     total_duration_minutes: Optional[int] = None
     price: Optional[float] = None
-    currency: Optional[str] = "INR"
+    currency: Optional[str] = None
+    fare_scope: Literal["unknown", "group", "per_passenger"] = "unknown"
+    journey_scope: Literal["unknown", "one_way", "round_trip"] = "unknown"
+    price_source: Literal["unavailable", "retrieved", "estimated"] = "unavailable"
     fare_type: Optional[str] = None
     baggage: Optional[str] = None
     cabin_baggage: Optional[str] = None

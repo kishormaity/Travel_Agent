@@ -8,10 +8,14 @@ import pytest
 
 # Keep offline invocations independent of the developer's .env and credentials.
 OFFLINE_FILES = {
+    "test_geographic_and_hotel_hardening.py", "test_hasdata_accommodation.py",
+    "test_flight_quality_reliability.py", "test_flight_data_integrity.py",
+    "test_rajasthan_reliability.py", "test_tools.py",
     "test_api_endpoints.py", "test_dag_validation.py", "test_scheduler.py",
     "test_resilience.py", "test_response_formatting.py", "test_state_reconciliation.py",
 }
-if any(Path(arg.split("::")[0]).name in OFFLINE_FILES or "regression" in arg for arg in sys.argv):
+if any(Path(arg.split("::")[0]).name in OFFLINE_FILES | {"test_fli_integration.py", "test_flight_ccu_blr_oneway.py"} or "regression" in arg for arg in sys.argv):
+    os.environ.pop("RUN_LIVE_OCTOTRIP_TEST", None)
     os.environ["PYTHON_DOTENV_DISABLED"] = "1"
     for key in list(os.environ):
         if key.endswith(("_API_KEY", "_API_TOKEN")) or key == "APIFY_TOKEN":

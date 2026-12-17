@@ -1,4 +1,3 @@
-import pytest
 from app.agents.accommodation.normalizer import normalize_hasdata_property
 from app.services.currency_service import CurrencyService
 from app.services.trip_extractor import extract_structured_trip_data
@@ -11,17 +10,16 @@ def test_deterministic_budget_sum_exact():
         trip_id="reg-budget-1",
     )
     budget = res["budget"]
-    cat_sum = sum(c["amount"] for c in budget["categories"])
-    assert cat_sum == budget["estimated_total"]
+    cat_sum = sum(c["amount"] for c in budget["categories"] if c["amount"] is not None)
+    assert cat_sum == budget["known_subtotal"]
+    assert budget["estimated_total"] is None
 
 
-@pytest.mark.xfail(reason="ISSUE-04: Accommodation normalizer uses floor division (5 adults -> 2 rooms instead of 3)", strict=True)
 def test_five_adults_require_three_rooms():
     prop = normalize_hasdata_property({"name": "Test Hotel"}, city="Jaipur", adults=5)
     assert prop["recommended_rooms"] == 3
 
 
-@pytest.mark.xfail(reason="ISSUE-09: CurrencyService does not short-circuit same-currency conversion", strict=True)
 def test_same_currency_conversion_short_circuits(monkeypatch):
     from unittest.mock import Mock
     import httpx
@@ -32,4 +30,6 @@ def test_same_currency_conversion_short_circuits(monkeypatch):
     svc = CurrencyService()
     res = svc.convert_currency(1000.0, "INR", "INR")
     assert res["converted_amount"] == 1000.0
+    assert res["amount"] == 1000 and res["exchange_rate"] == 1.0
+    assert res["rate_type"] == "identity"
     get.assert_not_called()
