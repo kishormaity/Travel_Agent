@@ -1,0 +1,190 @@
+// Run from frontend after building with NEXT_PUBLIC_API_URL=http://127.0.0.1:18083
+import {spawn} from "node:child_process"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import assert from "node:assert/strict"
+const sleep=ms=>new Promise(r=>setTimeout(r,ms))
+const children=[]
+const origin="http://127.0.0.1:13003", api="http://127.0.0.1:18083/api/v1"
+function launch(file,args,cwd="."){
+  const child=spawn(file,args,{cwd,windowsHide:true,stdio:["ignore","inherit","inherit"]})
+  children.push(child)
+  child.on("error",e=>console.error(e.code))
+  return child
+}
+async function until(check,label){
+  for(let i=0;i<220;i++){
+    if(children.some(c=>c.exitCode!=null))throw Error("Server exited")
+    const ok=await check()
+    if(ok)return ok
+    await sleep(100)
+  }
+  throw Error("Timeout waiting for "+label)
+}
+let ws,run,cmd
+async function test(){
+  const profile=fs.mkdtempSync(path.join(os.tmpdir(),"wayfarer-chrome-"))
+  launch(path.resolve("../.venv/Scripts/python.exe"),["-c","import runpy; runpy.run_path('frontend/tests/server.py')"],"..")
+  launch(process.execPath,["node_modules/next/dist/bin/next","start","-H","127.0.0.1","-p","13003"])
+  launch(process.env.CHROME_PATH||"C:/Program Files/Google/Chrome/Application/chrome.exe",
+    ["--headless=new","--disable-background-networking","--disable-component-update","--disable-sync","--no-first-run",
+     "--no-default-browser-check","--remote-debugging-port=0","--user-data-dir="+profile,
+     "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1","about:blank"])
+  const portFile=path.join(profile,"DevToolsActivePort")
+  await until(()=>fs.existsSync(portFile),"Chrome")
+  const port=fs.readFileSync(portFile,"utf8").split(/\s/)[0]
+  const tab=(await (await fetch("http://127.0.0.1:"+port+"/json/list")).json()).find(t=>t.type==="page")
+  ws=new WebSocket(tab.webSocketDebuggerUrl)
+  await new Promise(resolve=>ws.onopen=resolve)
+  const calls=new Map()
+  let id=0
+  ws.onmessage=({data})=>{
+    const r=JSON.parse(data)
+    calls.get(r.id)?.(r)
+    calls.delete(r.id)
+  }
+  cmd=(method,params={})=>new Promise((resolve,reject)=>{
+    calls.set(++id,r=>r.error?reject(Error(method)):resolve(r.result))
+    ws.send(JSON.stringify({id,method,params}))
+  })
+  run=async expression=>{
+    const r=await cmd("Runtime.evaluate",{expression,returnByValue:true,awaitPromise:true})
+    if(r.exceptionDetails)throw Error("DOM action failed "+expression.slice(0,100))
+    return r.result.value
+  }
+  const size=(width,height)=>cmd("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:width<500})
+  const shot=async name=>{
+    await sleep(400)
+    assert.ok(await run("document.documentElement.scrollWidth<=innerWidth"))
+    const {data}=await cmd("Page.captureScreenshot",{format:"png"})
+    fs.writeFileSync(path.join(os.tmpdir(),"wayfarer_E_"+name+".png"),Buffer.from(data,"base64"))
+    console.log("Captured",name)
+  }
+  const waitFor=s=>until(()=>run("document.body.innerText.includes("+JSON.stringify(s)+")"),s)
+  const click=async (label,selector="button")=>{
+    const expression="Array.from(document.querySelectorAll("+JSON.stringify(selector)+")).find(b=>b.innerText.trim()==="+JSON.stringify(label)+")"
+    await until(()=>run("!!"+expression),label)
+    await run(expression+".click()")
+    await sleep(70)
+  }
+  const fill=async (selector,value)=>{
+    await run("((el)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,"+JSON.stringify(value)+"); el.dispatchEvent(new Event('input',{bubbles:true}))})(document.querySelector("+JSON.stringify(selector)+"))")
+    await sleep(80)
+  }
+  const plan=async note=>{
+    await fill('[placeholder="Optional preferences"]',note)
+    await click("Plan Trip","form button[type=submit]")
+  }
+  const chat=async msg=>{
+    await fill("input[name=message]",msg)
+    await click("Send")
+  }
+  await until(()=>fetch(origin).then(r=>r.ok).catch(()=>false),"Next")
+  await until(()=>fetch(api+"/trips").then(r=>r.status===401).catch(()=>false),"FastAPI")
+  const auth=async()=>({Authorization:"Bearer "+(await (await fetch(api+"/session",{method:"POST"})).json()).token,"Content-Type":"application/json"})
+  const a=await auth(),b=await auth()
+  const first=await (await fetch(api+"/trips",{method:"POST",headers:a,body:JSON.stringify({destination:"Jaipur",origin:"Delhi",days:5,travelers:1})})).json()
+  assert.ok(first.trip_id)
+  assert.equal((await fetch(api+"/trips/"+first.trip_id,{headers:b})).status,404)
+  assert.equal((await fetch(api+"/chat",{method:"POST",headers:b,body:JSON.stringify({message:"Hello",conversation_id:first.conversation_id})})).status,404)
+  assert.equal((await fetch(api+"/session",{method:"DELETE",headers:a})).status,200)
+  assert.equal((await fetch(api+"/trips",{headers:a})).status,401)
+  console.log("Authenticated ownership and revocation passed")
+  await size(1440,1050)
+  await cmd("Network.enable")
+  await cmd("Network.setBlockedURLs",{urls:["https://*","http://localhost:*"]})
+  await cmd("Page.navigate",{url:origin})
+  await waitFor("Select Destination")
+  await sleep(650)
+  await run("Array.from(document.querySelectorAll('button')).find(b=>b.innerText.includes('Select Destination')).click()")
+  await sleep(150)
+  await fill('[aria-label="Search destinations"]',"Jaipur")
+  await click("Use Jaipur")
+  await shot("planner")
+  await size(390,844)
+  await shot("mobile-planner")
+  await size(1440,1050)
+  await plan("initial")
+  await waitFor("Planning your trip")
+  assert.ok(await run("document.activeElement.closest('dialog')!==null"))
+  await waitFor("Initial Jaipur suggestions")
+  await shot("overview")
+  for(const [label,expected] of Object.entries({Flights:"Passenger coverage unknown",Hotels:"Garden Inn",Itinerary:"Day 1",Attractions:"Rating unavailable",Weather:"2026-03-01",Map:"Google Maps",Budget:"Partial budget"})){
+    await click(label,"#trip-workspace nav button")
+    await waitFor(expected)
+    if(label==="Itinerary"){
+      await click("Day 2")
+      assert.equal(await run("document.querySelectorAll('details[open]').length"),1)
+      await click("Read generated report")
+      await waitFor("Initial Jaipur suggestions")
+    }
+    if(label==="Attractions"){
+      await fill("input[type=search]","not-present")
+      await waitFor("No attractions")
+      await fill("input[type=search]","Amber")
+      await waitFor("Amber Fort")
+    }
+    console.log(label,expected)
+  }
+  await shot("budget")
+  await size(390,844)
+  await click("Weather","#trip-workspace nav button")
+  await run("document.querySelector('#trip-workspace nav').scrollIntoView({block:'center'})")
+  await shot("mobile")
+  await size(1440,1050)
+  await chat("Update trip to Jaipur")
+  await waitFor("Task 1")
+  await shot("progress")
+  await waitFor("Updated Jaipur suggestions")
+  console.log("Same conversation and SSE passed")
+  await chat("slow")
+  await waitFor("Task 1")
+  await click("Cancel")
+  await waitFor("Stopped waiting")
+  await run("((el)=>{el.value='oneway';el.dispatchEvent(new Event('change',{bubbles:true}))})(document.querySelector('select:has(option[value=oneway])'))")
+  await sleep(120)
+  await fill('input[max="31"]',"4")
+  await plan("second")
+  await waitFor("4-Day Jaipur Journey")
+  await waitFor("Independent plan")
+  await sleep(2100)
+  assert.ok(await run("document.body.innerText.includes('Independent plan') && !document.body.innerText.includes('Stale response')"))
+  console.log("Cancelled stream and independent trip passed")
+  await plan("empty")
+  await waitFor("No matching results")
+  await plan("complete")
+  await waitFor("Searches completed")
+  await click("Budget","#trip-workspace nav button")
+  await waitFor("Within budget")
+  await shot("complete")
+  await click("My Trips")
+  await click("End session")
+  await waitFor("Session ended")
+  console.log("Empty results, complete budget and UI revocation passed")
+  await run("Array.from(document.querySelectorAll('button')).find(b=>b.innerText.includes('Select Destination')).click()")
+  await sleep(150)
+  await fill('[aria-label="Search destinations"]',"Jaipur")
+  await click("Use Jaipur")
+  await plan("failure")
+  await waitFor("Travel providers unavailable")
+  await plan("broken")
+  await waitFor("could not complete")
+  assert.ok(await run("!document.body.innerText.includes('private fixture detail') && !document.querySelector('input[name=message]')"))
+  await plan("expire")
+  await waitFor("Initial Jaipur suggestions")
+  await chat("Check session")
+  await waitFor("Session ended")
+  assert.ok(await run("!document.querySelector('input[name=message]')"))
+  console.log("Provider failure, sanitized error and server expiry passed")
+}
+const guard=setTimeout(()=>{for(const child of children)child.kill();process.exit(2)},100000)
+test().catch(async e=>{
+  console.error(e)
+  if(run && ws.readyState===1)console.log(await run("document.body.innerText.slice(-550)"))
+  process.exitCode=1
+}).finally(async()=>{
+  if(ws?.readyState===1){void cmd("Browser.close");await sleep(250);ws.close()}
+  for(const child of children)if(child.exitCode===null)child.kill()
+  clearTimeout(guard)
+})

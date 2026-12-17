@@ -24,3 +24,8 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+.field { display:block; margin-top:.4rem; width:100%; padding:.7rem; font-size:.875rem; border:1px solid #d6d3d1; border-radius:.75rem; background:#fafaf9; }
+button:not(:disabled){cursor:pointer}
+:focus-visible {outline: 3px solid #047857;outline-offset:2px}
+#trip-workspace {overflow-wrap:anywhere;scroll-margin-top:4rem}
+dialog::backdrop {background:#10271fb3}
