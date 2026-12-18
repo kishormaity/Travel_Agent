@@ -6,6 +6,7 @@ export function ItineraryTab({trip}:Props){
   const [report,setReport]=useState(false)
   return <Panel title="Day-by-day itinerary">
     <p>Suggested schedule · confirm timings before travel.</p>
+    <p>Booking unavailable. No reservations have been made through Wayfarer.</p>
     {trip.planning && <Card title={"Schedule · "+trip.planning.feasibility}>
       {trip.planning.issues.map((issue,i)=><p key={i}>{issue}</p>)}
       {[...trip.planning.stays,...trip.planning.alternatives].map((h,i)=><div key={i} className="mt-3">

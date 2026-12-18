@@ -20,3 +20,7 @@ Uncommitted against ed17d0f on feature/wayfarer-v2-reliability. See [H02](phase_
 ## Phase J offline review
 
 Local H checkpoint d19276c supersedes the preceding uncommitted status. J changes remain uncommitted. See [J13](phase_J/J13_phase_J_completion_and_remaining_gaps.md) for bounded itinerary and stay ranking, quota prerequisites and limitations. [J10](phase_J/J10_regression_and_evaluation_results.md) records 516 regular passes plus one supplemental contract check and 31/34 historical successes. [J11](phase_J/J11_performance_verification.md) records the increase in graph p95. J3 is pending separate authorization. No live provider validation or booking.
+
+## Phase K1 offline review
+
+J3 remains blocked after four initialization denials. Attribution is unknown. [K09](phase_K/K09_phase_K1_completion_report.md) covers synthetic offer matching, one-use approvals, checkout validation and state reconciliation. [K07](phase_K/K07_synthetic_booking_regression_results.md) records 536 passes and the infrastructure exclusions. Real transactions remain disabled. No approved migration or Phase K2 activation. Phase J and K1 remain uncommitted.

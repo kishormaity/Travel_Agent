@@ -238,3 +238,10 @@ test("history fails closed on unauthorized or mismatched owned resource",async()
   assert.equal(state().conversationId,null)
   assert.deepEqual(state().history,[])
 })
+
+test("itinerary shows booking unavailable without a transaction control",()=>{
+  const {ItineraryTab}=loadTS("../src/components/tabs/ItineraryTab")
+  const html=renderToStaticMarkup(createElement(ItineraryTab,{trip:data}))
+  assert.match(html,/Booking unavailable/)
+  assert.doesNotMatch(html,/<form|href=|>Book now|>Pay now/i)
+})
