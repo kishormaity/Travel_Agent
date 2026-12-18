@@ -1,0 +1,17 @@
+**
+!app/
+!app/**
+!fli/
+!fli/**
+!pyproject.toml
+!uv.lock
+!README.md
+!alembic.ini
+**/__pycache__/
+**/*.pyc
+**/.env*
+**/*.key
+**/*.pem
+**/*.log
+**/*.db
+**/*.sqlite*

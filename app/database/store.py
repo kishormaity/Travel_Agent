@@ -59,13 +59,22 @@ def load(conn, owner, cid):
     return memory
 
 
+def saved(engine,owner):
+    with transaction(engine) as conn:
+        return set(run(conn,"SELECT c.id::text FROM conversations c JOIN trips t ON t.conversation_id=c.id "
+                            "WHERE c.owner=:owner",owner=owner).scalars())
+
+
 def reserve(engine, owner, cid, now, new, evict):
     with transaction(engine) as conn:
         if not owned(conn, owner, now):
             return None
         if new:
             if evict:
-                run(conn, "DELETE FROM conversations WHERE owner=:owner AND id=:cid", owner=owner, cid=evict)
+                removed = run(conn, "DELETE FROM conversations WHERE owner=:owner AND id=:cid AND NOT EXISTS "
+                              "(SELECT 1 FROM trips WHERE conversation_id=:cid)",owner=owner,cid=evict)
+                if removed.rowcount!=1:
+                    return None
             run(conn, """INSERT INTO conversations(id,owner,updated_at,last_request)
                          VALUES (:cid,:owner,:now,:cid)""",
                 cid=cid, owner=owner, now=utc(now))

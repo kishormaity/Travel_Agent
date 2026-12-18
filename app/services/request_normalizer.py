@@ -284,6 +284,10 @@ def resolve_airport_code(city_or_iata: str, context_hint: Optional[str] = None) 
             alias = CITY_TO_AIRPORT.get(parts[0])
             if alias in KNOWN_AIRPORTS and KNOWN_AIRPORTS[alias][1].casefold()==country:
                 match = alias
+        if explicit and explicit[1] in KNOWN_AIRPORTS:
+            city, nation = KNOWN_AIRPORTS[explicit[1]]
+            if city.casefold()==parts[0] and nation.casefold()==country:
+                return explicit[1]
         if explicit and explicit[1]!=match:
             return None
         return match

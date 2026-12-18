@@ -1,3 +1,4 @@
+from app.core import operations as ops
 """Durable anonymous sessions and synchronous graph admission."""
 import hmac
 import os
@@ -81,6 +82,7 @@ class Orchestrator:
             raise ValueError("Configure WAYFARER_SESSION_SECRET with at least 32 random bytes")
         self.ttl = limit("SESSION_TTL", 3600, 86400)
         self.rate = limit("REQUESTS_PER_MINUTE", 30, 600)
+        self.seconds = limit("EXECUTION_SECONDS",90,300)
         self.capacity = limit("MAX_EXECUTIONS", 4, 32)
         self.max_sessions = limit("MAX_SESSIONS", 256, 4096)
         self.max_conversations = limit("MAX_CONVERSATIONS", 8, 32)
@@ -210,8 +212,11 @@ class Orchestrator:
 
     def submit(self, session, cid, goal, request_id, finish, progress=None, requirements=None):
         """Reserve before submission. Only the worker releases a submitted reservation."""
+        expires = min(time.monotonic()+self.seconds, ops.deadline.get() or float("inf"))
         with self.lock:
             self._check(session)
+            if time.monotonic() >= expires:
+                raise Rejected(504)
             conversations = session.conversations
             if cid is not None and cid not in conversations:
                 raise Rejected(404)
@@ -222,7 +227,8 @@ class Orchestrator:
             idle = None
             if cid is None:
                 if len(conversations) >= self.max_conversations:
-                    idle = next((i for i, c in conversations.items() if not c.busy), None)
+                    saved = store.saved(self.engine,session.owner)
+                    idle = next((i for i, c in conversations.items() if not c.busy and i not in saved), None)
                     if idle is None:
                         raise Rejected(503)
                 conversation = Conversation()
@@ -235,17 +241,25 @@ class Orchestrator:
                 del conversations[idle]
             conversations.pop(conversation.id, None)
             conversations[conversation.id] = conversation
+            if time.monotonic() >= expires:
+                raise Rejected(504)
             conversation.busy = True
             self.active += 1
+            ops.record("active",self.active)
 
             def release():
                 with self.lock:
                     conversation.busy = False
                     self.active -= 1
+                    ops.record("active",self.active)
                     self._prune(self.clock())
 
             def execute():
+                token = ops.deadline.set(expires)
+                identity = ops.request.set(request_id)
+                exhausted = ops.quota_event.set(ops.Event())
                 try:
+                    ops.remaining()
                     from app.services.requirements import revise
                     if requirements:
                         memory.requirements, memory.source = requirements, "explicit"
@@ -255,6 +269,9 @@ class Orchestrator:
                         user_goal=goal, thread_id=conversation.id, request_id=request_id,
                         memory=memory, on_progress=progress,
                     )
+                    ops.remaining()
+                    if ops.quota_event.get().is_set():
+                        raise Rejected(429)
                     private = [v for k, v in vars(settings).items()
                                if k.endswith(("_api_key", "_api_token")) and v]
                     if secret := os.getenv("WAYFARER_SESSION_SECRET"):
@@ -276,15 +293,31 @@ class Orchestrator:
                             if "conversation_id" in response:
                                 raise Rejected(401)
                             return response
+                        ops.remaining()
                         if not store.commit(self.engine, session.owner, conversation.id, request_id,
                                             memory, response, self.clock(), clean):
                             raise Rejected(409)
                     return response
+                except TimeoutError:
+                    ops.record("worker_timeout")
+                    raise Rejected(504) from None
+                except Exception:
+                    if ops.quota_event.get().is_set():
+                        raise Rejected(429) from None
+                    if time.monotonic() >= expires:
+                        ops.record("worker_timeout")
+                        raise Rejected(504) from None
+                    raise
                 finally:
                     release()
+                    ops.deadline.reset(token)
+                    ops.quota_event.reset(exhausted)
+                    ops.request.reset(identity)
 
             try:
-                return conversation.id, self.pool.submit(execute)
+                job = self.pool.submit(execute)
+                job.expires = expires
+                return conversation.id, job
             except Exception:
                 release()
                 raise

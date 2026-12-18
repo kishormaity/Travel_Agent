@@ -39,7 +39,7 @@ def search_hotels(
     query_city = ", ".join([*parts, location["country"]])
 
     # 1. Primary: Attempt HasData Google Hotels search if API key and dates are provided
-    if settings.hasdata_api_key and check_in_date and check_out_date:
+    if settings.provider_enabled("hasdata") and settings.hasdata_api_key and check_in_date and check_out_date:
         from app.agents.accommodation.normalizer import normalize_hasdata_hotel_results
         try:
             logger.info(f"Querying HasData Google Hotels (primary) for '{query_city}'...")

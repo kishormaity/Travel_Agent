@@ -59,6 +59,8 @@ def get_current_weather(
             end_date=end_date,
             days=days,
         )
+        if "," in city:
+            data = dict(data, destination_city=city)
         missing = any(r.get("data_type") == "unavailable" for r in data.get("daily_forecast", []))
         return ToolResult(success=True, data=data, metadata={"status": "PARTIAL" if missing else "FOUND"})
     except Exception as e:

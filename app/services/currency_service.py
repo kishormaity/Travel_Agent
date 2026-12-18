@@ -1,3 +1,4 @@
+from app.core import operations as ops
 from app.schemas.pricing import positive
 import httpx
 from loguru import logger
@@ -59,10 +60,11 @@ class CurrencyService:
         try:
 
             with httpx.Client(
-                timeout=10.0,
+                timeout=ops.remaining(10.0),
                 follow_redirects=True,
             ) as client:
 
+                ops.travel_attempt("currency")
                 response = client.get(
                     endpoint,
                     params=params,

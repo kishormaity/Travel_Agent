@@ -1,3 +1,4 @@
+from app.core import operations as ops
 from app.schemas.pricing import Occupancy
 import re
 from typing import Optional, List, Dict, Any
@@ -128,7 +129,8 @@ class PlacesService:
                 "apiKey": self.api_key,
             }
 
-            with httpx.Client(timeout=10.0) as client:
+            with httpx.Client(timeout=ops.remaining(10.0)) as client:
+                ops.travel_attempt("geoapify")
                 response = client.get(self.BASE_URL, params=params)
                 response.raise_for_status()
                 data = response.json()
@@ -149,7 +151,7 @@ class PlacesService:
                                 "property_name": prop_name,
                                 "name": prop_name,
                                 "address": properties.formatted,
-                                "city": location.get("city", city),
+                                "city": city if "," in city else location.get("city", city),
                                 "state": location.get("state"),
                                 "country": location.get("country"),
                                 "latitude": properties.lat,
@@ -229,7 +231,7 @@ class PlacesService:
                             "data_source": "geoapify_places",
                             "fame_score": score,
                             "address": properties.formatted or f"{display_name}, {city}",
-                            "city": location.get("city", city),
+                            "city": city if "," in city else location.get("city", city),
                             "state": location.get("state"),
                             "country": location.get("country"),
                             "latitude": properties.lat,

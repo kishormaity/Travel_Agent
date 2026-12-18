@@ -130,10 +130,15 @@ def test_session_capacity_and_eviction(client):
     headers = auth(client)
     assert client.post("/api/v1/session").status_code == 503
     old = client.post("/api/v1/trips", headers=headers, json={"destination": "Goa"}).json()
-    assert client.post("/api/v1/chat", headers=headers, json={"message": "new"}).status_code == 200
-    assert client.get("/api/v1/trips", headers=headers).json() == []
+    assert client.post("/api/v1/chat", headers=headers, json={"message": "new"}).status_code == 503
+    assert client.get("/api/v1/trips/"+old["trip_id"], headers=headers).json() == old
     assert client.post("/api/v1/chat", headers=headers, json={
-        "message": "old", "conversation_id": old["conversation_id"]}).status_code == 404
+        "message": "old", "conversation_id": old["conversation_id"]}).status_code == 200
+    assert client.delete("/api/v1/trips/"+old["trip_id"], headers=headers).status_code==200
+    first=client.post("/api/v1/chat",headers=headers,json={"message":"new"}).json()
+    assert client.post("/api/v1/chat",headers=headers,json={"message":"next"}).status_code==200
+    assert client.post("/api/v1/chat",headers=headers,json={
+        "message":"old","conversation_id":first["conversation_id"]}).status_code==404
     assert len(next(iter(service.sessions.values())).conversations) == 1
 
 

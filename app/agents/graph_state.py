@@ -49,6 +49,7 @@ class TripConstraints(BaseModel):
     earliest_departure: str | None = None
 
 class PlannerContext(BaseModel):
+    qualified_destinations: list[str] = Field(default_factory=list)
     requirements: dict = Field(default_factory=dict)
     source: str = "missing"
     extraction: str = "missing"

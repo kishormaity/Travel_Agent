@@ -168,6 +168,10 @@ def parse_and_map_node(state: PlanningPipelineState, config: RunnableConfig) -> 
         parsed = PlannerResponse.model_validate(data)
         from app.services.requirements import constrain
         facts = state["planner_context"].requirements if state.get("planner_context") else {}
+        from app.services.requirements import qualify_chat
+        qualified_chat = [] if facts else qualify_chat(
+            state.get("user_request",""), parsed.tasks,
+            getattr(state.get("planner_context"),"qualified_destinations",()))
         for proposed in parsed.tasks:
             deps = proposed.depends_on
             if len(deps)!=len(set(deps)) or any(dep not in execution_plan.tasks and not max(execution_plan.tasks,default=0)<dep<=max(execution_plan.tasks,default=0)+len(parsed.tasks) for dep in deps):
@@ -278,6 +282,9 @@ def parse_and_map_node(state: PlanningPipelineState, config: RunnableConfig) -> 
     if facts:
         from app.services.requirements import cities_for
         flight_destinations = {city.title() for city in cities_for(facts["destination"])} if parsed.tasks or dest_match else set()
+    elif qualified_chat:
+        if flight_destinations:
+            flight_destinations = {d.title() for d in qualified_chat}
     elif dest_match:
         qualified = re.search(r"(?:Target Destination:|Destination:)\s*([^\n]+)",req_text,re.I)
         if qualified and "," in qualified[1]:
@@ -327,6 +334,7 @@ def parse_and_map_node(state: PlanningPipelineState, config: RunnableConfig) -> 
             if len(new_tasks) >= 32:
                 return {"execution_plan": execution_plan, "validation_result": ValidationResult(
                     valid=False, message="Plan task limit exceeded")}
+            missing_city = next((d for d in qualified_chat if d.title()==missing_city),missing_city)
             next_id = max(new_tasks.keys(), default=0) + 1
             new_tasks[next_id] = Task(
                 id=next_id,

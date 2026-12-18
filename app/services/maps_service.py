@@ -1,3 +1,4 @@
+from app.core import operations as ops
 import math
 import httpx
 from loguru import logger
@@ -114,8 +115,9 @@ class MapsService:
 
         try:
 
-            with httpx.Client(timeout=20.0) as client:
+            with httpx.Client(timeout=ops.remaining(20.0)) as client:
 
+                ops.travel_attempt("geoapify")
                 response = client.get(
                     self.BASE_URL,
                     params=params,

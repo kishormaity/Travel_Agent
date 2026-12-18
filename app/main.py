@@ -1,4 +1,6 @@
 import sys
+import threading
+from app.core import operations as ops
 import os
 import subprocess
 import time
@@ -22,14 +24,27 @@ from app.api.v1.endpoints.health import router as health_router
 _fli_proc: subprocess.Popen | None = None
 
 
+_startup_lock = threading.Lock()
+
+
 def _ensure_fli_running():
+    from app.core.config import settings
+    if not settings.provider_enabled("fli"):
+        return False
+    with _startup_lock:
+        if _fli_proc and _fli_proc.poll() is None:
+            return False
+        return _start_child()
+
+
+def _start_child():
     global _fli_proc
     health_url = os.getenv("FLI_HEALTH_URL", "http://127.0.0.1:8001/health")
     try:
         r = requests.get(health_url, timeout=1)
         if r.status_code == 200:
             logger.info("Fli Google Flights MCP server is already running on port 8001.")
-            return
+            return True
     except Exception:
         pass
 
@@ -44,16 +59,22 @@ def _ensure_fli_running():
             env=env,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
-        for _ in range(30):
+        end = time.monotonic()+8
+        while time.monotonic()<end:
+            if _fli_proc.poll() is not None:
+                _fli_proc = None
+                return False
             try:
                 r = requests.get(health_url, timeout=1)
                 if r.status_code == 200:
                     logger.info("Fli MCP server started successfully on http://127.0.0.1:8001/mcp/")
-                    break
+                    return True
             except Exception:
-                time.sleep(0.3)
+                pass
+            time.sleep(0.2)
     except Exception as e:
-        logger.warning(f"Could not auto-start Fli MCP server: {e}")
+        logger.warning("Optional Fli unavailable")
+    return False
 
 
 @asynccontextmanager
@@ -81,23 +102,32 @@ async def lifespan(app: FastAPI):
 
     retention = asyncio.create_task(sweep())
     app.state.service = service
+    app.state.probe = None
     try:
-        await asyncio.to_thread(_ensure_fli_running)
-        await remote_mcp_manager.initialize()
+        app.state.fli = bool(await asyncio.to_thread(_ensure_fli_running))
+        try:
+            await asyncio.wait_for(remote_mcp_manager.initialize(),10)
+        except Exception:
+            ops.record("degraded")
+        app.state.ready = True
         yield
     finally:
+        app.state.ready = False
         retention.cancel()
         await asyncio.gather(retention, return_exceptions=True)
+        if app.state.probe is not None:
+            await asyncio.gather(app.state.probe, return_exceptions=True)
         await asyncio.to_thread(service.close)
         await remote_mcp_manager.close()
         global _fli_proc
         if _fli_proc:
-            _fli_proc.terminate()
+            if _fli_proc.poll() is None:
+                _fli_proc.terminate()
             try:
                 await asyncio.to_thread(_fli_proc.wait, timeout=3)
             except subprocess.TimeoutExpired:
                 _fli_proc.kill()
-                await asyncio.to_thread(_fli_proc.wait)
+                await asyncio.to_thread(_fli_proc.wait,timeout=3)
             _fli_proc = None
 
 

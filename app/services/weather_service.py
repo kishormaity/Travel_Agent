@@ -1,3 +1,4 @@
+from app.core import operations as ops
 import datetime
 from typing import Optional, List, Dict, Any
 import httpx
@@ -51,7 +52,8 @@ class WeatherService:
             raise
         except Exception:
             # Retain the Open-Meteo geocoder when the primary service is offline.
-            with httpx.Client(timeout=8) as client:
+            with httpx.Client(timeout=ops.remaining(8)) as client:
+                ops.travel_attempt("openmeteo")
                 response = client.get("https://geocoding-api.open-meteo.com/v1/search",
                                       params={"name": city, "count": 5})
                 response.raise_for_status()
@@ -59,17 +61,30 @@ class WeatherService:
                 if len(results) != 1:
                     raise ValueError("Weather location unresolved")
                 row = results[0]
+                if "," in city:
+                    parts=[part.strip().casefold() for part in city.split(",")]
+                    if (parts[0]!=str(row.get("name")).casefold() or
+                        parts[-1]!=str(row.get("country")).casefold() or
+                        any(s!=str(row.get("admin1")).casefold() for s in parts[1:-1])):
+                        raise ValueError("Weather location unresolved")
                 return row["latitude"], row["longitude"], row["name"], row.get("admin1"), row.get("country")
 
     def get_weather_forecast(self, city, start_date=None, end_date=None, days=None):
         today = datetime.date.today()
         if not any((start_date, end_date, days)) and self.api_key and self.base_url:
             try:
-                with httpx.Client(timeout=8) as client:
+                with httpx.Client(timeout=ops.remaining(8)) as client:
+                    ops.travel_attempt("weatherapi")
                     response = client.get(f"{self.base_url}/current.json", params={"key": self.api_key, "q": city})
                     response.raise_for_status()
                     payload = response.json()
                     obs = payload["current"]
+                    if "," in city:
+                        parts = [s.strip().casefold() for s in city.split(",")]
+                        loc = payload["location"]
+                        if (parts[0]!=loc["name"].casefold() or parts[-1]!=str(loc.get("country")).casefold()
+                                or any(s!=str(loc.get("region")).casefold() for s in parts[1:-1])):
+                            raise ValueError("Weather location unresolved")
                     if obs.get("last_updated") and obs.get("temp_c") is not None:
                         return dict(city=payload["location"]["name"], country=payload["location"].get("country"),
                                     temperature_c=obs["temp_c"], condition=obs.get("condition", {}).get("text"),
@@ -91,7 +106,8 @@ class WeatherService:
 
         def fetch(url, **extra):
             try:
-                with httpx.Client(timeout=10) as client:
+                with httpx.Client(timeout=ops.remaining(10)) as client:
+                    ops.travel_attempt("openmeteo")
                     response = client.get(url, params={**params, **extra})
                     if response.status_code != 200:
                         response.raise_for_status()

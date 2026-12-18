@@ -74,7 +74,7 @@ async function test(){
     await sleep(400)
     assert.ok(await run("document.documentElement.scrollWidth<=innerWidth"))
     const {data}=await cmd("Page.captureScreenshot",{format:"png"})
-    fs.writeFileSync(path.join(os.tmpdir(),"wayfarer_G_"+name+".png"),Buffer.from(data,"base64"))
+    fs.writeFileSync(path.join(os.tmpdir(),"wayfarer_H_"+name+".png"),Buffer.from(data,"base64"))
     console.log("Captured",name)
   }
   const waitFor=s=>until(()=>run("document.body.innerText.includes("+JSON.stringify(s)+")"),s)

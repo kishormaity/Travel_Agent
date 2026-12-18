@@ -120,6 +120,8 @@ def offline_attempts(monkeypatch, request):
 
     monkeypatch.setattr("app.core.llm.init_chat_model", lambda *a, **kw: RunnableLambda(unexpected_llm))
     monkeypatch.setattr(RemoteMCPClientManager(), "_tools_cache", {})
+    # The offline singleton has completed synthetic discovery. Keep transport guards active.
+    monkeypatch.setattr(RemoteMCPClientManager(), "_initialized", True)
     monkeypatch.setattr(RemoteMCPClientManager, "initialize", AsyncMock())
     monkeypatch.setattr("app.agents.flight.agent._ensure_fli_running", lambda: False)
     yield attempts

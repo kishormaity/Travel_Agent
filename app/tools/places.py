@@ -1,3 +1,4 @@
+from app.core import operations as ops
 from typing import Optional, List, Dict, Any
 from loguru import logger
 from langchain_core.tools import tool
@@ -92,10 +93,11 @@ def _normalize_apify_attractions(raw_data: Any, city: str, limit: Optional[int] 
             if status == "RUNNING" and run_id:
                 logger.info(f"Apify Actor run '{run_id}' is executing. Waiting for dataset completion...")
                 try:
+                    ops.travel_attempt("apify")
                     run_resp = httpx.get(
                         f"https://api.apify.com/v2/actor-runs/{run_id}?waitForFinish=60",
                         headers=headers,
-                        timeout=65.0,
+                        timeout=ops.remaining(65.0),
                     )
                     if run_resp.status_code == 200:
                         run_data = run_resp.json().get("data", {})
@@ -105,10 +107,11 @@ def _normalize_apify_attractions(raw_data: Any, city: str, limit: Optional[int] 
 
             if dataset_id:
                 logger.info(f"Fetching {city} items from Apify dataset '{dataset_id}'...")
+                ops.travel_attempt("apify")
                 res = httpx.get(
                     f"https://api.apify.com/v2/datasets/{dataset_id}/items",
                     headers=headers,
-                    timeout=20.0,
+                    timeout=ops.remaining(20.0),
                 )
                 if res.status_code == 200:
                     ds_items = res.json()
@@ -177,7 +180,7 @@ def search_places(city: str, category: str = "tourism.sights", limit: Optional[i
 
     # 1. PRIMARY PROVIDER: Apify MCP Server (happitap/city-tourism-attractions-finder)
     from app.core.config import settings
-    if not settings.clean_apify_token:
+    if not settings.provider_enabled("apify") or not settings.clean_apify_token:
         logger.info(
             "ℹ️  [Apify MCP Notice] 'APIFY_TOKEN' is not configured in .env. "
             "Apify MCP server requires an Apify API token (HTTP 401). "

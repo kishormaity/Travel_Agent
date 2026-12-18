@@ -65,3 +65,14 @@ def test_qualified_graph_and_provider(monkeypatch):
     assert m.call_args.kwargs["arguments"]["q"]==city
     trip=extract_structured_trip_data("Trip","",plan,form=CreateTripRequest(**facts(city)))
     assert trip["destinations"]==[city] and trip["hotels"][0]["city"]==city
+
+
+def test_live_kochi_proposal_replay():
+    from pathlib import Path
+    sample=json.loads(Path("evals/results/live_h.json").read_text())[1]
+    assert sample["tasks"][0]["arguments"]["city"]=="Kochi"
+    state=dict(user_request=sample["goal"],execution_plan=ExecutionPlan(),planner_context=PlannerContext(),
+               llm_response=json.dumps({"tasks":sample["tasks"]}))
+    result=parse_and_map_node(state,{"configurable":{}})
+    assert result["validation_result"].valid
+    assert {t.arguments["city"] for t in result["execution_plan"].tasks.values()}=={"Kochi, Japan"}

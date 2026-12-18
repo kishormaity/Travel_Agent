@@ -82,7 +82,7 @@ def execute(case):
     trip = extract_structured_trip_data(case["input"],result["final_response"],plan,
                                         form=CreateTripRequest(**facts) if facts else None)
     return dict(tasks=[dict(name=t.tool_name,args=t.arguments,deps=t.depends_on,id=t.id,status=t.status.value)
-                       for t in plan.tasks.values()],drafts=drafts,calls=dict(calls),facts=facts,
+                       for t in plan.tasks.values()],drafts=drafts,calls=dict(sorted(calls.items())),facts=facts,
                 replans=result["state"]["replan_count"],status=trip["status"],response=result["final_response"],
                 prices=[[b["amount"],b["provenance"]] for b in trip["budget"]["categories"][:2]],
                 isolated=all("OTHER_PRIVATE" not in p for p in prompts),

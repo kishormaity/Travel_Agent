@@ -174,7 +174,20 @@ class Settings(BaseModel):
             raise ValueError("GEOAPIFY_API_KEY not found in environment.")
 
 
+    disabled_providers: frozenset[str] = Field(default_factory=lambda: frozenset(
+        s.strip().lower() for s in os.getenv("WAYFARER_DISABLED_PROVIDERS","").split(",") if s.strip()))
+
+    def provider_enabled(self, name):
+        if name in {"search_flights","search_dates"}:
+            name = "fli"
+        provider = name.removeprefix("flight_").split("_",1)[0]
+        return provider not in self.disabled_providers
+
+
 settings = Settings()
+if settings.disabled_providers - {"fli","octotrip","hasdata","apify","geoapify","obo","maqami",
+                                  "ticketlens","openmeteo","weatherapi","currency"}:
+    raise ValueError("Invalid WAYFARER_DISABLED_PROVIDERS")
 
 # Backwards compatibility top-level module exports
 GROQ_API_KEY = settings.groq_api_key

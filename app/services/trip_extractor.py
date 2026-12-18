@@ -30,6 +30,7 @@ def extract_structured_trip_data(
     execution_plan: ExecutionPlan | None = None,
     trip_id: str = "trip-demo",
     form=None,
+    qualified_destinations=(),
 ) -> dict[str, Any]:
     """
     Parses execution plan tasks and final response into a structured trip payload
@@ -137,6 +138,9 @@ def extract_structured_trip_data(
                 if d not in destinations:
                     destinations.append(d)
 
+    if not form:
+        from app.services.requirements import qualify_chat
+        destinations = qualify_chat(user_goal, [], qualified_destinations) or destinations
     if not destinations:
         destinations = ["Custom Destination"]
 

@@ -1,3 +1,4 @@
+from app.core import operations as ops
 """Bounded model calls. Never retain prompt or completion bodies in telemetry."""
 from contextvars import ContextVar
 from time import perf_counter
@@ -47,15 +48,20 @@ def call(client, purpose, prompt):
     provider = client.provider if managed else None
     choices = client.clients if managed else [(None,client)]
     for index, (name, model) in enumerate(choices):
+        timeout = ops.remaining(45)
         planner = purpose in ("planner","replanner")
         native = planner and provider == "groq" and name in JSON_MODE
         strategy = ("json_object" if native else "prompt_json") if planner else "prompt"
         event = dict(logical_id=logical, purpose=purpose, provider=provider, model=name, attempt=index+1,
                      fallback=index>0, strategy=strategy, estimated_input=size, output_limit=limit,
                      input_tokens=None, output_tokens=None, total_tokens=None, outcome="error")
+        ops.attempts.charge("model")
         start = perf_counter()
         try:
             kwargs = {"max_tokens":limit} if managed else {}
+            if managed and provider in ("groq","openai"):
+                kwargs["timeout"] = timeout
+            ops.record("model_attempt")
             if native:
                 kwargs["response_format"] = {"type":"json_object"}
             response = model.invoke(prompt, **kwargs)
@@ -78,6 +84,7 @@ def call(client, purpose, prompt):
                 raise
             event["outcome"] = "transient_fallback"
         finally:
+            ops.record("model_tokens",event["total_tokens"])
             event["latency_ms"] = round((perf_counter()-start)*1000,3)
             if trace is not None:
                 if len(trace["attempts"]) < 256:

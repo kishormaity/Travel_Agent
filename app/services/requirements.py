@@ -2,6 +2,7 @@
 import re
 from datetime import date, timedelta
 from math import isfinite
+from functools import lru_cache
 
 from babel.numbers import list_currencies
 from app.services.request_normalizer import resolve_airport_code
@@ -67,6 +68,13 @@ def revise(previous, message):
             values.pop("days",None)
     elif "days" in changes or changes.get("trip_type")=="oneway":
         changes["end_date"] = None
+    if "destination" in changes:
+        qualified = qualify_chat(message,[])
+        matches = [m for m in qualified if m.split(",")[0].casefold()==changes["destination"].casefold() or m.replace(",","").casefold()==changes["destination"].casefold()]
+        if len(matches)>1:
+            return previous,"conflict"
+        if matches:
+            changes["destination"] = matches[0]
     values.update(changes)
     values.pop("travelers",None)
     try:
@@ -82,6 +90,9 @@ def cities_for(destination):
     countries = {v.casefold() for k,v in territories.items() if len(k)==2} | {"usa","uk"}
     cities = []
     for group in re.split(r";|\s+and\s+", destination,flags=re.I):
+        if _location_pattern().fullmatch(group.strip()):
+            cities.append(next(locations(group.strip()))[1])
+            continue
         pending = []
         for token in group.split(","):
             part = token.strip()
@@ -117,6 +128,12 @@ def constrain(name, args, facts):
         elif end:
             args["return_date"] = end
         for key,city in (("departure_iata",facts["origin"]),("arrival_iata",cities[0])):
+            # Location labels exclude airport annotations for non-flight specialists.
+            original = facts["origin"] if key=="departure_iata" else facts["destination"]
+            if _location_pattern().fullmatch(original.strip()):
+                _, city, explicit = next(locations(original.strip()))
+                if explicit:
+                    city += f" ({explicit})"
             code = resolve_airport_code(city)
             from app.services.request_normalizer import KNOWN_AIRPORTS
             if code not in KNOWN_AIRPORTS:
@@ -181,3 +198,82 @@ def validate_arguments(name, args):
         raise ValueError()
     if name=="convert_currency" and (not isfinite(args["amount"]) or args["amount"]<=0):
         raise ValueError()
+
+
+
+@lru_cache(maxsize=1)
+def _location_pattern():
+    from babel import Locale
+    countries = {v for k,v in Locale.parse("en").territories.items() if len(k)==2}
+    from app.services.geocoding_service import CANONICAL_LOCATIONS
+    regions = {r["state"] for r in CANONICAL_LOCATIONS.values() if r.get("state")}
+    regions.update({"Massachusetts","California","Ontario","Bavaria","Kochi Prefecture"})
+    states = "|".join(map(re.escape, sorted(regions,key=len,reverse=True)))
+    nations = "|".join(map(re.escape, sorted(countries | {"USA","UK"}, key=len, reverse=True)))
+    # Only parse short named clauses. Never consume the next destination or a date.
+    word = r"(?!(?:and|from|to|in|for|on|visit|with|or)\b)[^\W\d_][\w'-]*"
+    label = rf"{word}(?:[ \t]+{word}){{0,3}}?"
+    return re.compile(
+        rf"(?:^|\b(?P<role>in|to|from|visit|and|destination:|origin:)|[;&,])\s*"
+        rf"(?P<city>{label})(?:\s*\((?P<before>[A-Z]{{3}})\))?(?:\s*,\s*(?P<region>{label}))?"
+        rf"(?:(?:\s*,\s*|\s+)(?P<country>{nations})|\s*,\s*(?P<state>{states}))\b(?:\s*\((?P<code>[a-z]{{3}})\))?", re.I)
+
+
+def locations(message):
+    for m in _location_pattern().finditer(message):
+        name = ", ".join(filter(None, m.group("city","region","country","state")))
+        yield (m["role"] or "").lower(), name, m["code"] or m["before"]
+
+
+def previous_places(message, history):
+    follow = r"\b(there|same|instead|also|change|now|that|those|update|add|these|again)\b"
+    for text in [message, *(m.content for m in reversed(history) if m.type=="human")]:
+        places = qualify_chat(text, [])
+        if places or not re.search(follow,text,re.I) or re.search(r"\b(new|independent|separate) trip\b",text,re.I):
+            return places
+    return []
+
+
+def qualify_chat(message, tasks, inherited=()):
+    pairs = list(locations(message))
+    destinations = list(dict.fromkeys(name for role,name,_ in pairs if role not in ("from","origin:")))
+    if not pairs:
+        destinations = list(inherited)
+    for task in tasks:
+        if destinations and task.tool_name in ("search_hotels","get_current_weather","search_places"):
+            city = str(task.arguments.get("city","")).strip()
+            key = " ".join(city.casefold().replace(","," ").split())
+            matches = [d for d in destinations if key in {
+                " ".join(", ".join(d.split(", ")[:i]).casefold().replace(","," ").split())
+                for i in range(1, d.count(",")+2)}]
+            if len(matches)!=1:
+                raise ValueError("Destination requires clarification")
+            task.arguments["city"] = matches[0]
+        elif task.tool_name=="get_route":
+            for field, places in (("destination",destinations),("origin",[n for r,n,_ in pairs if r in ("from","origin:")])):
+                if places:
+                    proposed = str(task.arguments.get(field,"")).casefold()
+                    valid = [d for d in places if proposed in (d.casefold(),d.split(",")[0].casefold())]
+                    if len(valid)!=1:
+                        raise ValueError("Route requires clarification")
+                    task.arguments[field] = valid[0]
+        elif task.tool_name=="search_flights":
+            for origin, field in [(True,"departure_iata"),(False,"arrival_iata")]:
+                choices = [(name,code) for role,name,code in pairs if (role in ("from","origin:"))==origin]
+                if not pairs and not origin:
+                    choices = [(d,None) for d in destinations]
+                if not choices:
+                    prefix = "from" if origin else "to"
+                    airport = re.search(rf"\b(?i:{prefix})\s+([A-Za-z'-]+(?: [A-Za-z'-]+){{0,2}}?)\s+\(?([A-Z]{{3}})\b",message)
+                    if airport:
+                        from app.services.request_normalizer import KNOWN_AIRPORTS
+                        code = resolve_airport_code(f"{airport[1]} ({airport[2]})")
+                        if code not in KNOWN_AIRPORTS:
+                            raise ValueError("Airport requires clarification")
+                        task.arguments[field] = code
+                if choices:
+                    codes = {resolve_airport_code(name + (f" ({code})" if code else "")) for name,code in choices}
+                    if None in codes or len(codes)!=1:
+                        raise ValueError("Airport requires clarification")
+                    task.arguments[field] = codes.pop()
+    return destinations

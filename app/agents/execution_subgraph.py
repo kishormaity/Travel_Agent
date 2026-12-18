@@ -1,3 +1,4 @@
+from app.core import operations as ops
 import time
 import random
 import httpx
@@ -90,7 +91,12 @@ def run_executor_node(state: TaskExecutionState, config: RunnableConfig) -> dict
     try:
         # Run tool
         user_request = state.get("user_request") or config["configurable"].get("user_request")
-        output = executor_router.execute(task_running, user_request=user_request)
+        ops.remaining()
+        before = time.monotonic()
+        try:
+            output = executor_router.execute(task_running, user_request=user_request)
+        finally:
+            ops.record("provider_seconds",time.monotonic()-before)
         if isinstance(output, ToolResult) and not output.success:
             error = output.error or f"Tool '{task_running.tool_name}' returned success=False"
             if RetryPolicy.retryable_metadata(output.metadata):
@@ -233,7 +239,8 @@ def retry_backoff_node(state: TaskExecutionState, config: RunnableConfig) -> dic
     """Performs thread sleeping to implement exponential backoff."""
     next_delay = state.get("next_delay", 1.0)
     logger.info(f"Task {state['task'].id} retrying: sleeping for {next_delay:.2f}s...")
-    time.sleep(next_delay)
+    ops.record("retry")
+    ops.pause(next_delay)
     return {}
 
 # Define Edge Routers

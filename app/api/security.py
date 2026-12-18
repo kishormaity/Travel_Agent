@@ -1,4 +1,6 @@
+from app.core import operations as ops
 """Public HTTP policy for the single-process demo."""
+import asyncio
 import os
 import re
 from uuid import uuid4
@@ -23,6 +25,7 @@ MESSAGES = {
     429: ("rate_limit", "Request limit reached."),
     500: ("internal_error", "Request failed."),
     502: ("no_result", "No itinerary available."),
+    504: ("timeout", "Execution deadline exceeded."),
     503: ("capacity", "Service at capacity."),
 }
 
@@ -30,7 +33,7 @@ MESSAGES = {
 def failure(status, request_id):
     code, message = MESSAGES.get(status, MESSAGES[500])
     return {"code": code, "message": message, "request_id": request_id,
-            "retryable": status in {409, 429, 502, 503}}
+            "retryable": status in {409, 429, 502, 503, 504}}
 
 
 def error_response(status, request_id):
@@ -58,7 +61,21 @@ class Boundary:
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
+        import time
+        start = time.monotonic()
         request_id = str(uuid4())
+        token = ops.request.set(request_id)
+        graph = scope["method"]=="POST" and scope["path"].rstrip("/").endswith(("/chat","/chat/stream","/trips"))
+        end = start + scope["app"].state.service.seconds if graph else None
+        budget = ops.deadline.set(end)
+        try:
+            await self.handle(scope,receive,send,request_id)
+        finally:
+            ops.record("http_seconds",time.monotonic()-start)
+            ops.deadline.reset(budget)
+            ops.request.reset(token)
+
+    async def handle(self,scope,receive,send,request_id):
         scope.setdefault("state", {})["request_id"] = request_id
         started = False
 
@@ -66,6 +83,9 @@ class Boundary:
             nonlocal started
             if message["type"] == "http.response.start":
                 started = True
+                # Once streaming starts, the SSE terminal handler owns this same deadline.
+                if timer and not timer.expired():
+                    timer.reschedule(None)
                 headers = MutableHeaders(scope=message)
                 headers["X-Request-ID"] = request_id
                 headers["Cache-Control"] = "no-store"
@@ -81,20 +101,26 @@ class Boundary:
                 raise HTTPException(413)
             return event
 
+        timer = None
         remaining = 32768
         try:
             headers = Headers(scope=scope)
             size = headers.get("content-length", "0")
             if not size.isdecimal() or len(size) > 10 or int(size) > remaining:
                 raise Rejected(413)
-            await self.app(scope, limited_receive, respond)
+            async with asyncio.timeout(ops.remaining() if ops.deadline.get() else None) as timer:
+                await self.app(scope, limited_receive, respond)
             return
+        except TimeoutError:
+            status = 504
         except Unavailable:
             status = 503
         except Rejected as exc:
             status = exc.status
+            ops.record("rejection",status)
         except Exception:
             status = 500
+        timer = None
         if not started:
             await error_response(status, request_id)(scope, receive, respond)
 

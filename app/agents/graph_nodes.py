@@ -85,6 +85,8 @@ def load_memory_node(state: TravelAgentState, config: RunnableConfig) -> dict:
     
     # Add user request to memory
     user_goal = state["user_request"]
+    from app.services.requirements import previous_places
+    places = previous_places(user_goal, memory.messages)
     memory.add_user_message(user_goal)
     
     # Fetch and update conversation summary
@@ -106,6 +108,7 @@ def load_memory_node(state: TravelAgentState, config: RunnableConfig) -> dict:
     
     # Update planner context
     planner_context = PlannerContext(
+        qualified_destinations=places if not facts else [],
         requirements=facts, source=getattr(memory,'source','missing'), extraction=extraction,
         destination=destination,
         preferences=preferences,
@@ -204,18 +207,11 @@ def plan_validator_node(state: TravelAgentState, config: RunnableConfig) -> dict
 
         # 3. Semantic Validation
         from app.registry.tool_registry import AVAILABLE_TOOLS, LANGCHAIN_TOOLS
-        required_arguments = {}
-        for tool in LANGCHAIN_TOOLS:
-            if tool.args_schema:
-                if hasattr(tool.args_schema, "model_json_schema"):
-                    schema = tool.args_schema.model_json_schema()
-                elif hasattr(tool.args_schema, "schema"):
-                    schema = tool.args_schema.schema()
-                else:
-                    schema = {}
-            else:
-                schema = {}
-            required_arguments[tool.name] = schema.get("required", [])
+        # Use field metadata instead of serializing every JSON schema on every plan.
+        required_arguments = {
+            tool.name: [name for name,field in tool.args_schema.model_fields.items() if field.is_required()]
+            for tool in LANGCHAIN_TOOLS if tool.args_schema
+        }
 
         for t_id, task in tasks.items():
             if task.tool_name not in AVAILABLE_TOOLS:

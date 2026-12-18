@@ -1,4 +1,6 @@
+from app.core import operations as ops
 import asyncio
+import time
 import json
 from threading import BoundedSemaphore, Event
 from uuid import uuid4
@@ -42,6 +44,7 @@ def start_chat(payload, request, session, progress=None):
         data = extract_structured_trip_data(
             user_goal=payload.message, final_response=text, execution_plan=result.get("execution_plan"),
             trip_id="trip-" + uuid4().hex, form=form,
+            qualified_destinations=getattr(result.get("planner_context"),"qualified_destinations",()),
         )
         return {"_save_revision": payload.save_revision and bool(form) and result.get("_source") != "conflict", "conversation_id": cid, "response": text, "structured_data": data, "status": data.get("status", "estimated")}
 
@@ -53,7 +56,7 @@ def start_chat(payload, request, session, progress=None):
 @router.post("/chat", response_model=ChatApiResponse)
 async def chat_endpoint(payload: ChatApiRequest, request: Request, session=Depends(visitor)):
     _, job = await asyncio.to_thread(start_chat, payload, request, session)
-    return await asyncio.shield(asyncio.wrap_future(job))
+    return await ops.await_job(job)
 
 
 class ProgressBridge:
@@ -100,13 +103,22 @@ class ProgressBridge:
         try:
             yield encode({"type": "start"})
             while True:
-                event = await self.queue.get()
+                end = getattr(self,"expires",None)
+                try:
+                    left = None if end is None else max(0,end-time.monotonic())
+                    event = await asyncio.wait_for(self.queue.get(),left)
+                except TimeoutError:
+                    ops.record("stream_timeout")
+                    event = {"type":"error",**failure(504,request_id)}
                 if event["type"] != "progress":
                     yield encode(event)
                     yield "data: [DONE]\n\n"
                     return
                 self.slots.release()
                 yield encode(event)
+        except (asyncio.CancelledError, GeneratorExit):
+            ops.record("sse_disconnect")
+            raise
         finally:
             self.closed.set()
 
@@ -115,6 +127,7 @@ class ProgressBridge:
 async def chat_stream_endpoint(payload: ChatApiRequest, request: Request, session=Depends(visitor)):
     bridge = ProgressBridge()
     cid, job = await asyncio.to_thread(start_chat, payload, request, session, bridge.progress)
+    bridge.expires = job.expires
     job.add_done_callback(bridge.complete)
     return StreamingResponse(bridge.events(cid, request.state.request_id),
                              media_type="text/event-stream", headers={"X-Accel-Buffering": "no"})

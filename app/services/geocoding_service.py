@@ -1,3 +1,4 @@
+from app.core import operations as ops
 import httpx
 from typing import Dict, Optional
 from loguru import logger
@@ -196,7 +197,20 @@ class GeocodingService:
     """
 
     BASE_URL = "https://api.geoapify.com/v1/geocode/search"
-    _cache: Dict[str, dict] = {}
+    from threading import Lock
+    _cache_lock = Lock()
+    _cache = {}
+    capacity = 256
+    ttl = 3600
+
+    def remember(self,key,row):
+        import time
+        with self._cache_lock:
+            if key not in self._cache and len(self._cache)>=self.capacity:
+                del self._cache[next(iter(self._cache))]
+            self._cache[key]=(time.monotonic()+self.ttl,row.copy())
+        return row.copy()
+
 
     def __init__(self):
         self.api_key = GEOAPIFY_API_KEY
@@ -214,10 +228,15 @@ class GeocodingService:
             raise ValueError("City cannot be empty.")
 
         clean_query = city.strip()
-        cache_key = f"{clean_query.lower()}:{country_context.lower() if country_context else ''}"
-
-        if cache_key in self._cache:
-            return self._cache[cache_key].copy()
+        import time
+        cache_key = (self.BASE_URL,clean_query.casefold(),(country_context or "").casefold())
+        with self._cache_lock:
+            entry = self._cache.get(cache_key)
+            if entry and entry[0]>time.monotonic():
+                ops.record("geo_hit")
+                return entry[1].copy()
+            self._cache.pop(cache_key,None)
+        ops.record("geo_miss")
 
         from babel import Locale
         territories = Locale.parse("en").territories
@@ -235,14 +254,15 @@ class GeocodingService:
         regions = parts[1:-1] if explicit else parts[1:]
         loc = CANONICAL_LOCATIONS.get(name)
         if loc and country in (None, "in") and all(r == loc["state"].casefold() for r in regions):
-            return loc.copy()
+            return self.remember(cache_key,loc)
 
         params = {"text": clean_query, "limit": 5, "apiKey": self.api_key}
         if country:
             params["filter"] = f"countrycode:{country}"
 
         try:
-            with httpx.Client(timeout=10.0) as client:
+            with httpx.Client(timeout=ops.remaining(10.0)) as client:
+                ops.travel_attempt("geoapify")
                 response = client.get(self.BASE_URL, params=params)
 
                 response.raise_for_status()
@@ -283,12 +303,12 @@ class GeocodingService:
                 "timezone": properties.timezone.name if properties.timezone else None,
             }
 
-            self._cache[cache_key] = result
+            self.remember(cache_key,result)
             logger.info(f"Successfully geocoded '{city}' -> {result['formatted_address']} ({result['country']}).")
             return result
 
         except httpx.HTTPStatusError as error:
-            logger.error(f"Geoapify Geocoding API Error: {error.response.text}")
+            logger.error("Geocoding failed")
             raise Exception(f"Unable to geocode '{city}' (HTTP {error.response.status_code}).") from error
 
         except httpx.RequestError as error:

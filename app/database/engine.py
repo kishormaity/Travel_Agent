@@ -1,3 +1,4 @@
+from app.core import operations as ops
 """PostgreSQL-only driver selection and bounded synchronous transactions."""
 import os
 from contextlib import contextmanager
@@ -17,6 +18,8 @@ def engine_for():
         if url.drivername not in {"postgresql", "postgresql+psycopg"} or not url.database:
             raise ValueError()
         if os.getenv("WAYFARER_ENV", "development") != "development":
+            if url.query.get("sslmode") != "verify-full":
+                raise ValueError()
             if not url.username or not url.password or not url.host:
                 raise ValueError()
         return create_engine(url.set(drivername="postgresql+psycopg"), pool_size=4, max_overflow=0,
@@ -33,17 +36,24 @@ def transaction(engine):
             conn.execute(text("SET LOCAL statement_timeout = '5s'"))
             yield conn
     except SQLAlchemyError:
+        ops.record("database_failure")
         raise Unavailable("Storage unavailable") from None
+
+
+def verify(engine):
+    with transaction(engine) as conn:
+        if conn.scalars(text("SELECT version_num FROM alembic_version")).all() != ["f001"]:
+            raise Unavailable()
+        conn.execute(text("SELECT s.owner,c.id,m.position,t.id,r.snapshot FROM sessions s, conversations c, "
+                          "messages m, trips t, trip_revisions r LIMIT 0"))
 
 
 def connect():
     engine = engine_for()
     try:
-        with transaction(engine) as conn:
-            if conn.scalar(text("SELECT version_num FROM alembic_version")) != "f001":
-                raise Unavailable()
-            conn.execute(text("SELECT 1 FROM sessions, conversations, messages, trips, trip_revisions LIMIT 0"))
+        verify(engine)
         return engine
     except Exception:
+        ops.record("database_connect_failure")
         engine.dispose()
         raise Unavailable("Storage unavailable or migration required") from None

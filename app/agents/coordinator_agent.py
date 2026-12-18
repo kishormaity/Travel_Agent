@@ -1,3 +1,4 @@
+from app.core import operations as ops
 from typing import Callable
 from threading import RLock
 from collections import OrderedDict
@@ -98,6 +99,8 @@ def route_after_scheduler(state: TravelAgentState):
 
 def prepare_replan(state: TravelAgentState) -> dict:
     """Both recovery edges spend one attempt here after the budget check."""
+    ops.remaining()
+    ops.record("replan")
     update = {"replan_count": state["replan_count"] + 1}
     if not state["validation_result"].valid:
         # A rejected proposal never ran. Keep only actual execution history.
@@ -246,6 +249,7 @@ class CoordinatorAgent:
         token = TRACE.set(trace)
         config["configurable"]["conversation_memory"] = memory
         try:
+            ops.remaining()
             final_state = self.graph.invoke(initial_state, config)
         finally:
             TRACE.reset(token)

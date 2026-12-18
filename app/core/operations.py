@@ -1,0 +1,100 @@
+"""Monotonic execution budget and bounded, process-local numerical evidence."""
+import asyncio
+import time
+from collections import Counter, deque
+from contextvars import ContextVar
+from threading import Event, Lock
+import os
+
+
+
+deadline = ContextVar("deadline", default=None)
+request = ContextVar("operation", default=None)
+_lock = Lock()
+counts = Counter()
+samples = deque(maxlen=2048)
+
+
+def record(event, value=None):
+    with _lock:
+        counts[event] += 1
+        samples.append((request.get(), event, value))
+
+
+def remaining(cap=120.0):
+    end = deadline.get()
+    left = cap if end is None else min(cap, end-time.monotonic())
+    if left <= 0:
+        raise TimeoutError("Execution deadline exceeded")
+    return left
+
+
+def pause(delay):
+    left = remaining()
+    time.sleep(min(delay,left))
+    if delay >= left:
+        raise TimeoutError("Retry exceeds deadline")
+    remaining()
+
+
+async def await_job(job):
+    from app.services.orchestration import Rejected
+    # Shield the worker. Only its own finally block releases the reservation.
+    future = asyncio.wrap_future(job)
+    future.add_done_callback(lambda f: None if f.cancelled() else f.exception())
+    try:
+        return await asyncio.wait_for(asyncio.shield(future),max(0,job.expires-time.monotonic()))
+    except TimeoutError:
+        record("client_timeout")
+        raise Rejected(504) from None
+
+
+class QuotaExceeded(Exception):
+    pass
+
+
+quota_event = ContextVar("quota_event", default=None)
+
+
+class AttemptWindows:
+    def __init__(self):
+        self.lock = Lock()
+        self.windows = {"model": deque(), "travel": deque()}
+        production = os.getenv("WAYFARER_ENV","development") != "development"
+        self.limits = {}
+        for category, default in (("model",30), ("travel",90)):
+            key = f"WAYFARER_{category.upper()}_ATTEMPTS_PER_MINUTE"
+            limit = int(os.getenv(key, default if production else 0))
+            if not 0 <= limit <= 100000 or (production and not limit):
+                raise ValueError(f"Invalid {key}")
+            self.limits[category] = limit
+
+    def charge(self, category):
+        remaining()
+        event = quota_event.get()
+        if event and event.is_set():
+            raise QuotaExceeded()
+        limit = self.limits[category]
+        if not limit:
+            return
+        with self.lock:
+            now = time.monotonic()
+            window = self.windows[category]
+            while window and window[0] <= now-60:
+                window.popleft()
+            if len(window) >= limit:
+                if event:
+                    event.set()
+                record("quota_"+category)
+                raise QuotaExceeded()
+            window.append(now)
+
+
+attempts = AttemptWindows()
+
+
+def travel_attempt(provider):
+    from app.core.config import settings
+    if not settings.provider_enabled(provider):
+        raise ValueError("Provider disabled")
+    attempts.charge("travel")

@@ -1,3 +1,4 @@
+from app.core import operations as ops
 import os
 import sys
 import subprocess
@@ -22,53 +23,16 @@ from app.core.observability import (
 from app.services.request_normalizer import resolve_airport_code
 
 
-_FLI_PROBED = False
-_FLI_RUNNING = False
+_leg_slots = threading.BoundedSemaphore(4)
+_parallel_pairs = threading.BoundedSemaphore(2)
 
-def _ensure_fli_running() -> bool:
-    """Fast probe to check if Fli Google Flights MCP server is reachable on port 8001 without blocking delays."""
-    global _FLI_PROBED, _FLI_RUNNING
-    if _FLI_PROBED:
-        return _FLI_RUNNING
 
-    health_url = os.getenv("FLI_HEALTH_URL", "http://127.0.0.1:8001/health")
-    try:
-        # Fast 150ms probe
-        resp = requests.get(health_url, timeout=0.15)
-        if resp.status_code == 200:
-            _FLI_PROBED = True
-            _FLI_RUNNING = True
-            return True
-    except Exception:
-        pass
+from app.core.config import settings
 
-    # Quick spawn with fast check
-    try:
-        base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-        from app.core.child_env import fli_environment
-        env = fli_environment(base_dir)
-        subprocess.Popen(
-            [sys.executable, "-m", "app.mcp.servers.fli_server"],
-            cwd=base_dir,
-            env=env,
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        )
-        for _ in range(5):
-            time.sleep(0.15)
-            try:
-                if requests.get(health_url, timeout=0.15).status_code == 200:
-                    logger.info("Auto-started Fli Google Flights MCP server on port 8001.")
-                    _FLI_PROBED = True
-                    _FLI_RUNNING = True
-                    return True
-            except Exception:
-                pass
-    except Exception as e:
-        logger.debug(f"Could not auto-start Fli server: {e}")
 
-    _FLI_PROBED = True
-    _FLI_RUNNING = False
-    return False
+def _ensure_fli_running():
+    from app.main import _ensure_fli_running as start
+    return start()
 
 
 class FlightAgent:
@@ -172,8 +136,9 @@ class FlightAgent:
         # Real-time search: No caching, always query live providers
         # The HTTP lifespan owns discovery. Only standalone callers bootstrap here.
         if not remote_mcp_manager._initialized:
-            _ensure_fli_running()
-            remote_mcp_manager.ensure_initialized()
+            if settings.provider_enabled("fli"):
+                _ensure_fli_running()
+        remote_mcp_manager.ensure_initialized()
 
         all_normalized_offers: List[NormalizedFlightOffer] = []
         raw_response: Any = None
@@ -191,6 +156,8 @@ class FlightAgent:
             None,
         )
 
+        if not settings.provider_enabled("fli"):
+            fli_tool = None
         if fli_tool:
             logger.info(
                 f"[{self.agent_name}] Initiating Fli flight search: origin={origin}, dest={destination}, "
@@ -335,9 +302,11 @@ class FlightAgent:
         # ---------------------------------------------------------------------
         # 2. Fallback Flight Provider: OctoTrip (only if Fli had an error/outage or is not configured)
         # ---------------------------------------------------------------------
-        if not all_normalized_offers and (fli_error or not fli_tool):
+        if not settings.provider_enabled("octotrip"):
+            ot_error = "Provider disabled"
+        elif not all_normalized_offers and (fli_error or not fli_tool):
             if fli_error:
-                logger.warning(f"[{self.agent_name}] Fli MCP unavailable or failed ({fli_error}). Falling back to OctoTrip...")
+                logger.warning(f"[{self.agent_name}] Fli MCP unavailable. Falling back to OctoTrip...")
 
             octotrip_tool = next(
                 (name for name in remote_mcp_manager._tools_cache if name in {"flight_octotrip_search", "octotrip_search"}),
@@ -369,18 +338,21 @@ class FlightAgent:
             ot_res: Optional[Dict[str, Any]] = None
 
             for attempt in range(max_retries + 1):
+                ops.remaining()
                 try:
                     ot_res = remote_mcp_manager.execute_tool(
                         agent_name=self.agent_name,
                         tool_name=octotrip_tool,
                         arguments=ot_args,
                     )
+                    if ot_res.get("code")=="rate_limit":
+                        break
                     if ot_res.get("success") and ot_res.get("data") is not None:
                         break
                 except Exception as e:
                     logger.warning(f"[{self.agent_name}] OctoTrip attempt {attempt + 1} failed: {e}")
                 if attempt < max_retries:
-                    time.sleep(1.0 * (attempt + 1))
+                    ops.pause(1.0 * (attempt + 1))
 
             try:
                 if ot_res and ot_res.get("success") and ot_res.get("data") is not None:
@@ -456,7 +428,7 @@ class FlightAgent:
         if not all_normalized_offers:
             if (fli_error or not fli_tool) and ot_error:
                 combined_err = f"All flight providers failed. Fli: {fli_error}; OctoTrip: {ot_error}"
-                logger.error(f"[{self.agent_name}] {combined_err}")
+                logger.error("Flight sources unavailable")
                 return FlightAgentOutput(
                     success=False,
                     error=combined_err,
@@ -550,20 +522,38 @@ class FlightAgent:
         Executes individual one-way flight searches for Outbound (Going) and Return (Inbound) legs.
         Identifies the best cheapest for Going and Returning, and returns full lists of both.
         """
-        # 1. Going leg
-        outbound_res = self.execute(
-            departure_iata=departure_iata,
-            arrival_iata=arrival_iata,
-            flight_date=flight_date,
-            return_date=None,
-            adults=adults,
-            children=children,
-            infants=infants,
-            trip_class=trip_class,
-            currency=currency,
-            bypass_cache=bypass_cache,
-            **kwargs,
-        )
+        from concurrent.futures import ThreadPoolExecutor
+        from contextvars import copy_context
+
+        def search(origin,destination,day):
+            try:
+                if not _leg_slots.acquire(timeout=ops.remaining()):
+                    raise TimeoutError()
+                try:
+                    ops.remaining()
+                    return self.execute(departure_iata=origin,arrival_iata=destination,
+                                        flight_date=day,return_date=None,adults=adults,
+                                        children=children,infants=infants,trip_class=trip_class,
+                                        currency=currency,bypass_cache=bypass_cache,**kwargs)
+                finally:
+                    _leg_slots.release()
+            except Exception:
+                return FlightAgentOutput(success=False,error="Leg unavailable",summary="Leg unavailable",
+                                         flights=[],data={},execution_time_ms=0)
+
+        if return_date and _parallel_pairs.acquire(blocking=False):
+            # Join before releasing the parent reservation, including on deadline expiry.
+            try:
+                with ThreadPoolExecutor(max_workers=1,thread_name_prefix="flight-leg") as pool:
+                    outbound = pool.submit(copy_context().run,search,departure_iata,arrival_iata,flight_date)
+                    return_res = search(arrival_iata,departure_iata,return_date)
+                    outbound_res = outbound.result()
+            finally:
+                _parallel_pairs.release()
+        else:
+            outbound_res = search(departure_iata,arrival_iata,flight_date)
+            if return_date:
+                return_res = search(arrival_iata,departure_iata,return_date)
 
         def order_leg(rows):
             from app.schemas.pricing import positive
@@ -586,19 +576,6 @@ class FlightAgent:
         # 2. Returning leg
         return_offers = []
         if return_date:
-            return_res = self.execute(
-                departure_iata=arrival_iata,
-                arrival_iata=departure_iata,
-                flight_date=return_date,
-                return_date=None,
-                adults=adults,
-                children=children,
-                infants=infants,
-                trip_class=trip_class,
-                currency=currency,
-                bypass_cache=bypass_cache,
-                **kwargs,
-            )
             if return_res.success and return_res.flights:
                 for f in return_res.flights:
                     f_dict = f.copy() if isinstance(f, dict) else f.model_dump()
@@ -651,6 +628,8 @@ class FlightAgent:
         **kwargs,
     ) -> Dict[str, Any]:
         """Query flight date fare calendar via Fli MCP server."""
+        if not settings.provider_enabled("fli"):
+            return {"success":False,"error":"Provider disabled","provider":"fli"}
         remote_mcp_manager.ensure_initialized()
         fli_tool = next(
             (name for name in remote_mcp_manager._tools_cache if name == "fli_search_dates" or name == "search_dates"),
