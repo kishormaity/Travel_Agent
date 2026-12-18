@@ -208,9 +208,15 @@ class RemoteMCPClientManager:
                 if not settings.provider_enabled(name):
                     return name, []
                 try:
+                    from app.core.provider_limits import limits
+                    limits.reserve(name.removeprefix("flight_"))
                     cap = ops.remaining(8)
                     return name,await asyncio.wait_for(client.get_tools(server_name=name),cap)
-                except Exception:
+                except Exception as error:
+                    if getattr(getattr(error,"response",None),"status_code",None)==429:
+                        event = ops.quota_event.get()
+                        if event is not None:
+                            event.set()
                     return name,[]
 
             results = await asyncio.gather(*(discover(n) for n in client.connections)) if client else []
@@ -297,6 +303,9 @@ class RemoteMCPClientManager:
         t0 = time.monotonic()
         try:
             cap = ops.remaining(settings.remote_mcp_timeout)
+            from app.core.provider_limits import limits
+            provider = "fli" if canonical in ("search_flights","search_dates") else canonical.removeprefix("flight_").split("_")[0]
+            limits.reserve(provider)
             ops.attempts.charge("travel")
             result = await asyncio.wait_for(tool.ainvoke(arguments),cap)
             duration_ms = (time.monotonic() - t0) * 1000.0
@@ -308,6 +317,11 @@ class RemoteMCPClientManager:
             ops.record("mcp_timeout")
             return {"success":False,"error":"Remote operation timed out","retryable":True}
         except Exception as e:
+            if getattr(e,"status_code",None)==429 or getattr(getattr(e,"response",None),"status_code",None)==429:
+                event = ops.quota_event.get()
+                if event is not None:
+                    event.set()
+                return {"success":False,"code":"rate_limit","error":"Usage limit reached"}
             duration_ms = (time.monotonic() - t0) * 1000.0
             logger.error(f"[{agent_name}] Remote MCP tool '{tool_name}' execution error after {duration_ms:.2f}ms")
             return {"success": False, "error": "Remote operation failed", "execution_duration_ms": duration_ms}

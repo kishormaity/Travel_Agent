@@ -62,7 +62,13 @@ const stay=shape({city:str,amount:money,currency:maybe(unit),check_in_date:str,c
 const category=shape({name:required,amount:money,currency:maybe(unit),provenance:coverage,basis:str,percentage:maybe(v=>amount(v)<=100?num(v):invalid()),stays:maybe(list(stay))})
 const budget=shape({currency:unit,estimated_total:money,known_subtotal:money,user_budget:money,
   difference:number,is_within_budget:maybe(bool),provenance:coverage,categories:list(category)})
-const trip=shape({trip_id:required,title:required,status,destinations:list(text),overview:text,final_response:text,
+const recommendation=shape({name:required,city:required,savings:money,dates:text,minutes:money,amount:money,
+  missing:list(text),source:text,freshness:text})
+const planning=shape({version:choice("travel.v1"),feasibility:choice("provisional","feasible"),
+  issues:list(text),stays:list(recommendation),alternatives:list(recommendation),
+  separate:list(shape({name:text,amount:money,currency:str}))})
+const trip=shape({planning:maybe(planning),observations:maybe(list(shape({tool:text,source:text,
+  retrieved_at:str,expires_at:str,freshness:text}))),trip_id:required,title:required,status,destinations:list(text),overview:text,final_response:text,
   travel_dates:shape({formatted:text}),travelers:shape({label:text}),occupancy:maybe(shape(occupancy)),
   latency:maybe(shape({formatted:str,total_latency_ms:number})),flights:list(flight),hotels:list(hotel),
   attractions:list(attraction),weather:list(weather),itinerary:list(day),budget,

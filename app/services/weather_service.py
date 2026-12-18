@@ -1,3 +1,4 @@
+from app.core.provider_limits import check_response
 from app.core import operations as ops
 import datetime
 from typing import Optional, List, Dict, Any
@@ -56,6 +57,7 @@ class WeatherService:
                 ops.travel_attempt("openmeteo")
                 response = client.get("https://geocoding-api.open-meteo.com/v1/search",
                                       params={"name": city, "count": 5})
+                check_response(response)
                 response.raise_for_status()
                 results = response.json().get("results", [])
                 if len(results) != 1:
@@ -76,6 +78,7 @@ class WeatherService:
                 with httpx.Client(timeout=ops.remaining(8)) as client:
                     ops.travel_attempt("weatherapi")
                     response = client.get(f"{self.base_url}/current.json", params={"key": self.api_key, "q": city})
+                    check_response(response)
                     response.raise_for_status()
                     payload = response.json()
                     obs = payload["current"]
@@ -110,6 +113,7 @@ class WeatherService:
                     ops.travel_attempt("openmeteo")
                     response = client.get(url, params={**params, **extra})
                     if response.status_code != 200:
+                        check_response(response)
                         response.raise_for_status()
                     daily = response.json()["daily"]
                     return {key: {k: v[i] for k, v in daily.items() if isinstance(v, list) and i < len(v)}

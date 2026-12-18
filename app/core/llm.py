@@ -55,6 +55,8 @@ def call(client, purpose, prompt):
         event = dict(logical_id=logical, purpose=purpose, provider=provider, model=name, attempt=index+1,
                      fallback=index>0, strategy=strategy, estimated_input=size, output_limit=limit,
                      input_tokens=None, output_tokens=None, total_tokens=None, outcome="error")
+        from app.core.provider_limits import limits, stop, usage
+        limits.reserve(provider or "model")
         ops.attempts.charge("model")
         start = perf_counter()
         try:
@@ -80,6 +82,8 @@ def call(client, purpose, prompt):
             event["outcome"] = "success"
             return response
         except Exception as error:
+            if usage.get() is not None and getattr(error,"status_code",None)==429:
+                stop()
             if index+1 == len(choices) or not transient(error):
                 raise
             event["outcome"] = "transient_fallback"

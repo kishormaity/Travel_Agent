@@ -1,3 +1,4 @@
+from app.core.provider_limits import check_response
 from app.core import operations as ops
 from app.schemas.pricing import positive
 import httpx
@@ -61,7 +62,7 @@ class CurrencyService:
 
             with httpx.Client(
                 timeout=ops.remaining(10.0),
-                follow_redirects=True,
+                follow_redirects=False,
             ) as client:
 
                 ops.travel_attempt("currency")
@@ -70,6 +71,7 @@ class CurrencyService:
                     params=params,
                 )
 
+                check_response(response)
                 response.raise_for_status()
 
                 data = response.json()

@@ -302,6 +302,8 @@ class FlightAgent:
         # ---------------------------------------------------------------------
         # 2. Fallback Flight Provider: OctoTrip (only if Fli had an error/outage or is not configured)
         # ---------------------------------------------------------------------
+        if ops.quota_event.get() and ops.quota_event.get().is_set():
+            raise ops.QuotaExceeded()
         if not settings.provider_enabled("octotrip"):
             ot_error = "Provider disabled"
         elif not all_normalized_offers and (fli_error or not fli_tool):

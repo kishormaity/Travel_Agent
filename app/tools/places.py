@@ -1,4 +1,5 @@
 from app.core import operations as ops
+from app.core.provider_limits import check_response
 from typing import Optional, List, Dict, Any
 from loguru import logger
 from langchain_core.tools import tool
@@ -99,6 +100,7 @@ def _normalize_apify_attractions(raw_data: Any, city: str, limit: Optional[int] 
                         headers=headers,
                         timeout=ops.remaining(65.0),
                     )
+                    check_response(run_resp)
                     if run_resp.status_code == 200:
                         run_data = run_resp.json().get("data", {})
                         dataset_id = run_data.get("defaultDatasetId") or dataset_id
@@ -113,6 +115,7 @@ def _normalize_apify_attractions(raw_data: Any, city: str, limit: Optional[int] 
                     headers=headers,
                     timeout=ops.remaining(20.0),
                 )
+                check_response(res)
                 if res.status_code == 200:
                     ds_items = res.json()
                     if isinstance(ds_items, list) and ds_items:

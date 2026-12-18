@@ -1,3 +1,4 @@
+from app.core.provider_limits import check_response
 from app.core import operations as ops
 import httpx
 from typing import Dict, Optional
@@ -265,6 +266,7 @@ class GeocodingService:
                 ops.travel_attempt("geoapify")
                 response = client.get(self.BASE_URL, params=params)
 
+                check_response(response)
                 response.raise_for_status()
                 data = response.json()
 

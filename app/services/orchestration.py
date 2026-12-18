@@ -257,6 +257,8 @@ class Orchestrator:
             def execute():
                 token = ops.deadline.set(expires)
                 identity = ops.request.set(request_id)
+                from app.core.provider_limits import usage
+                usage_token = usage.set({"calls":0})
                 exhausted = ops.quota_event.set(ops.Event())
                 try:
                     ops.remaining()
@@ -282,6 +284,8 @@ class Orchestrator:
                         return public_data(value, private)
 
                     response = clean(finish(dict(result, _validated=memory.requirements, _source=memory.source), conversation.id))
+                    if ops.quota_event.get().is_set():
+                        raise Rejected(429)
                     try:
                         if len(json.dumps(response, allow_nan=False).encode()) > 1_000_000:
                             raise Rejected(502)
@@ -311,6 +315,7 @@ class Orchestrator:
                 finally:
                     release()
                     ops.deadline.reset(token)
+                    usage.reset(usage_token)
                     ops.quota_event.reset(exhausted)
                     ops.request.reset(identity)
 

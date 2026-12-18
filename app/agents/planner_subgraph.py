@@ -172,10 +172,24 @@ def parse_and_map_node(state: PlanningPipelineState, config: RunnableConfig) -> 
         qualified_chat = [] if facts else qualify_chat(
             state.get("user_request",""), parsed.tasks,
             getattr(state.get("planner_context"),"qualified_destinations",()))
+        from app.services.scope import scope, complete_tasks, windows
+        intent = scope(state.get("user_request",""))
+        if intent not in ("mixed","complete","components"):
+            # Preserve edge identity by rejecting dependent cross-scope proposals.
+            if any(t.tool_name!=intent for t in parsed.tasks):
+                if any(t.depends_on for t in parsed.tasks) or not any(t.tool_name==intent for t in parsed.tasks):
+                    raise ValueError("Outside requested scope")
+                parsed.tasks = [t for t in parsed.tasks if t.tool_name==intent]
         for proposed in parsed.tasks:
             deps = proposed.depends_on
             if len(deps)!=len(set(deps)) or any(dep not in execution_plan.tasks and not max(execution_plan.tasks,default=0)<dep<=max(execution_plan.tasks,default=0)+len(parsed.tasks) for dep in deps):
                 raise ValueError()
+            if intent=="complete" and facts and proposed.tool_name=="search_hotels":
+                from app.services.requirements import cities_for
+                stay = windows(cities_for(facts["destination"]),facts.get("start_date"),facts["days"])
+                if proposed.arguments.get("city") in stay:
+                    a,b = stay[proposed.arguments["city"]]
+                    proposed.arguments.update(check_in_date=a,check_out_date=b)
             constrain(proposed.tool_name,proposed.arguments,facts)
         if len(parsed.tasks) > 16 or len(parsed.tasks) + len(execution_plan.tasks) > 32:
             raise ValueError("Plan task limit exceeded")
@@ -329,7 +343,10 @@ def parse_and_map_node(state: PlanningPipelineState, config: RunnableConfig) -> 
     # Strictly exclude origin cities from attraction searches
     dest_cities = dest_cities - flight_origins
 
-    if replan_count == 0:
+    if intent=="complete" and facts:
+        from app.services.optimizer import bound
+        dest_cities = {c.title() for c in cities_for(facts["destination"])[:bound("MAX_CITIES",3)]}
+    if replan_count == 0 and intent in ("complete","mixed"):
         for missing_city in sorted(dest_cities - places_cities):
             if len(new_tasks) >= 32:
                 return {"execution_plan": execution_plan, "validation_result": ValidationResult(
@@ -346,6 +363,9 @@ def parse_and_map_node(state: PlanningPipelineState, config: RunnableConfig) -> 
                 status=TaskStatus.PENDING,
             )
         
+    if replan_count==0 and intent=="complete" and facts and new_tasks:
+        complete_tasks(new_tasks,facts)
+
     # In replanning, merge existing tasks with new tasks so historical results and dependency lineage are preserved
     if replan_count > 0 and execution_plan and execution_plan.tasks:
         merged_tasks = {**execution_plan.tasks, **new_tasks}

@@ -1,11 +1,24 @@
 import {useState} from "react"
 import {RenderFormattedBlocks} from "../FormattedOutputViewer"
-import {Props, Panel} from "./shared"
+import {Props, Panel, Card, price} from "./shared"
 export function ItineraryTab({trip}:Props){
   const [day,setDay]=useState(0)
   const [report,setReport]=useState(false)
   return <Panel title="Day-by-day itinerary">
     <p>Suggested schedule · confirm timings before travel.</p>
+    {trip.planning && <Card title={"Schedule · "+trip.planning.feasibility}>
+      {trip.planning.issues.map((issue,i)=><p key={i}>{issue}</p>)}
+      {[...trip.planning.stays,...trip.planning.alternatives].map((h,i)=><div key={i} className="mt-3">
+        <b>{i<trip.planning!.stays.length?"Stay suggestion":"Alternative"} · {h.name}</b>
+        <p>{h.city} · {h.dates} · {price(h.amount,trip.budget.currency)}</p>
+        <p>{h.minutes==null?"Travel time pending":h.minutes+" min activity circuit"} · {h.source} · {h.freshness}</p>
+        {h.savings!=null && <p>Potential lodging savings {price(h.savings,trip.budget.currency)} before transport changes</p>}
+        {h.missing.length>0 && <p>Confirm {h.missing.join(", ")}</p>}
+      </div>)}
+      <details><summary>Source details</summary>
+        {trip.observations?.map((o,i)=><p key={i}>{o.source} · {o.tool} · {o.retrieved_at??"Time unknown"} · {o.freshness} {o.expires_at}</p>)}
+      </details>
+    </Card>}
     <button className="font-semibold text-emerald-800" onClick={()=>setReport(!report)}>{report?"Show day cards":"Read generated report"}</button>
     {report?<RenderFormattedBlocks content={trip.final_response}/>:<>
     <nav aria-label="Choose day" className="flex gap-2 flex-wrap">

@@ -16,3 +16,7 @@
 ## Phase H final offline acceptance
 
 Uncommitted against ed17d0f on feature/wayfarer-v2-reliability. See [H02](phase_H/H02_final_acceptance_verification.md) for 481 passing tests, the unchanged 31/34 evaluation, local PostgreSQL 17.12 and 18.7, readiness, request deadlines, process quotas and the synthetic graph slowdown. [H03](phase_H/H03_external_provider_compatibility_assessment.md) records actual provider order, original Groq evidence and proposals only. [H04](phase_H/H04_phase_I_deployment_acceptance_checklist.md) is a future checklist. No live authorization remains. Docker execution blocked, hosted verification, Neon and deployment pending. Preserve the original Phase H ZIP and review the final ZIP and patch before any commit.
+
+## Phase J offline review
+
+Local H checkpoint d19276c supersedes the preceding uncommitted status. J changes remain uncommitted. See [J13](phase_J/J13_phase_J_completion_and_remaining_gaps.md) for bounded itinerary and stay ranking, quota prerequisites and limitations. [J10](phase_J/J10_regression_and_evaluation_results.md) records 516 regular passes plus one supplemental contract check and 31/34 historical successes. [J11](phase_J/J11_performance_verification.md) records the increase in graph p95. J3 is pending separate authorization. No live provider validation or booking.

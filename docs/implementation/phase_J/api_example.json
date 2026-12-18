@@ -1,0 +1,331 @@
+{
+  "trip_id": "trip-00000000000000000000000000000000",
+  "title": "3-Day Goa Journey",
+  "destination_summary": "Goa",
+  "destinations": [
+    "Goa"
+  ],
+  "travel_dates": {
+    "start": "2027-03-01",
+    "end": "Day 3",
+    "duration_days": 3,
+    "formatted": "2027-03-01 \u2013 Day 3 (3 Days)"
+  },
+  "travelers": {
+    "count": 2,
+    "label": "2 travelers"
+  },
+  "status": "complete",
+  "occupancy": {
+    "adults": 2,
+    "requested_rooms": 1,
+    "children": 0,
+    "infants": 0,
+    "recommended_rooms": 1,
+    "effective_rooms": 1,
+    "provider_filters": {},
+    "occupancy_confirmed": false,
+    "room_guidance": "For 2 adult(s), 1 room(s) is typical assuming two adults per room. Do not assume 2 separate rooms are needed. Confirm child, infant and room policies with the hotel."
+  },
+  "narrative_source": "generated",
+  "overview": "Offline",
+  "itinerary": [
+    {
+      "day": 1,
+      "date": "2027-03-01",
+      "destination": "Goa",
+      "title": "Goa",
+      "summary": "35 min directed travel",
+      "activities": [
+        {
+          "title": "Museum",
+          "time": "10:40",
+          "description": "10 min from Test Inn",
+          "minutes": 10
+        }
+      ],
+      "transit": null,
+      "weather": null,
+      "provenance": "estimated"
+    },
+    {
+      "day": 2,
+      "date": "2027-03-02",
+      "destination": "Goa",
+      "title": "Goa",
+      "summary": "Travel timing pending",
+      "activities": [],
+      "transit": null,
+      "weather": null,
+      "provenance": "estimated"
+    },
+    {
+      "day": 3,
+      "date": "2027-03-03",
+      "destination": "Goa",
+      "title": "Goa",
+      "summary": "Travel timing pending",
+      "activities": [],
+      "transit": null,
+      "weather": null,
+      "provenance": "estimated"
+    }
+  ],
+  "trip_type": "oneway",
+  "flights": [
+    {
+      "provider": "synthetic",
+      "currency": "INR",
+      "fees_included": true,
+      "available": true,
+      "price_source": "retrieved",
+      "retrieved_at": "2026-12-18T00:00:00Z",
+      "expires_at": "2027-03-01T00:00:00Z",
+      "origin": "DEL",
+      "destination": "GOI",
+      "airline": "Fixture",
+      "departure_date": "2027-03-01",
+      "arrival_date": "2027-03-01",
+      "arrival_time": "08:00",
+      "passenger_count": 2,
+      "price": 6500,
+      "fare_scope": "group",
+      "journey_scope": "one_way",
+      "freshness": "current"
+    }
+  ],
+  "outbound_flights": [
+    {
+      "provider": "synthetic",
+      "currency": "INR",
+      "fees_included": true,
+      "available": true,
+      "price_source": "retrieved",
+      "retrieved_at": "2026-12-18T00:00:00Z",
+      "expires_at": "2027-03-01T00:00:00Z",
+      "origin": "DEL",
+      "destination": "GOI",
+      "airline": "Fixture",
+      "departure_date": "2027-03-01",
+      "arrival_date": "2027-03-01",
+      "arrival_time": "08:00",
+      "passenger_count": 2,
+      "price": 6500,
+      "fare_scope": "group",
+      "journey_scope": "one_way",
+      "freshness": "current"
+    }
+  ],
+  "return_flights": [],
+  "hotels": [
+    {
+      "provider": "synthetic",
+      "currency": "INR",
+      "fees_included": true,
+      "available": true,
+      "price_source": "retrieved",
+      "retrieved_at": "2026-12-18T00:00:00Z",
+      "expires_at": "2027-03-01T00:00:00Z",
+      "name": "Test Inn",
+      "city": "Goa",
+      "capacity": 2,
+      "occupancy_confirmed": true,
+      "check_in_date": "2027-03-01",
+      "check_out_date": "2027-03-03",
+      "transport_cost": 500,
+      "check_in_time": "10:00",
+      "check_out_time": "11:00",
+      "room_scope": "per_room",
+      "price_per_night": 2000,
+      "freshness": "current"
+    }
+  ],
+  "routes": [
+    {
+      "origin": "Test Inn",
+      "destination": "Museum",
+      "duration_minutes": 10
+    },
+    {
+      "origin": "Museum",
+      "destination": "Test Inn",
+      "duration_minutes": 25
+    }
+  ],
+  "weather": [],
+  "attractions": [
+    {
+      "name": "Museum",
+      "city": "Goa",
+      "opens": "09:00",
+      "closes": "17:00",
+      "duration_minutes": 60
+    }
+  ],
+  "budget": {
+    "user_budget": 45000.0,
+    "currency": "INR",
+    "currency_symbol": "\u20b9",
+    "estimated_total": 27300.0,
+    "known_subtotal": 27300.0,
+    "provenance": "estimated",
+    "categories": [
+      {
+        "name": "Flights",
+        "currency": "INR",
+        "provenance": "retrieved",
+        "source": [
+          "synthetic"
+        ],
+        "amount": 6500.0,
+        "notes": "outbound 6500 \u00d7 1 (group)",
+        "basis": "outbound 6500 \u00d7 1 (group)",
+        "color": "#1B4332",
+        "percentage": 23.8
+      },
+      {
+        "name": "Hotels & Accommodations",
+        "currency": "INR",
+        "provenance": "retrieved",
+        "source": null,
+        "amount": 4000.0,
+        "notes": "2000 \u00d7 2 (nightly) \u00d7 1 (per_room)",
+        "basis": "2000 \u00d7 2 (nightly) \u00d7 1 (per_room)",
+        "color": "#2D6A4F",
+        "stays": [
+          {
+            "city": "Goa",
+            "check_in_date": "2027-03-01",
+            "check_out_date": "2027-03-03",
+            "room_scope": "per_room",
+            "currency": "INR",
+            "amount": 4000.0,
+            "provenance": "retrieved",
+            "basis": "2000 \u00d7 2 (nightly) \u00d7 1 (per_room)",
+            "source": null
+          }
+        ],
+        "percentage": 14.7
+      },
+      {
+        "name": "Cab & Local Transit",
+        "currency": "INR",
+        "provenance": "estimated",
+        "source": "local",
+        "amount": 5400.0,
+        "notes": "2400 plus 1000/day",
+        "basis": "2400 plus 1000/day",
+        "color": "#40916C",
+        "percentage": 19.8
+      },
+      {
+        "name": "Food & Dining",
+        "currency": "INR",
+        "provenance": "estimated",
+        "source": "local",
+        "amount": 6600.0,
+        "notes": "1100/person/day",
+        "basis": "1100/person/day",
+        "color": "#52B788",
+        "percentage": 24.2
+      },
+      {
+        "name": "Sightseeing & Entry Tickets",
+        "currency": "INR",
+        "provenance": "estimated",
+        "source": "local",
+        "amount": 2000.0,
+        "notes": "500/person/touring day (minimum one)",
+        "basis": "500/person/touring day (minimum one)",
+        "color": "#74C69D",
+        "percentage": 7.3
+      },
+      {
+        "name": "Miscellaneous",
+        "currency": "INR",
+        "provenance": "estimated",
+        "source": "local",
+        "amount": 2800.0,
+        "notes": "1000 plus 300/person/day",
+        "basis": "1000 plus 300/person/day",
+        "color": "#B7E4C7",
+        "percentage": 10.3
+      }
+    ],
+    "difference": 17700.0,
+    "is_within_budget": true,
+    "status_label": "Within estimate",
+    "status_color": "emerald"
+  },
+  "planning": {
+    "version": "travel.v1",
+    "issues": [],
+    "stays": [
+      {
+        "name": "Test Inn",
+        "city": "Goa",
+        "dates": "2027-03-01 to 2027-03-03",
+        "minutes": 35,
+        "amount": 4000.0,
+        "missing": [],
+        "source": "synthetic",
+        "freshness": "current"
+      }
+    ],
+    "alternatives": [],
+    "separate": [],
+    "feasibility": "feasible"
+  },
+  "observations": [
+    {
+      "tool": "search_flights",
+      "source": "synthetic",
+      "retrieved_at": "2026-12-18T00:00:00+00:00",
+      "expires_at": "2027-03-01T00:00:00+00:00",
+      "freshness": "current"
+    },
+    {
+      "tool": "search_hotels",
+      "source": "synthetic",
+      "retrieved_at": "2026-12-18T00:00:00+00:00",
+      "expires_at": "2027-03-01T00:00:00+00:00",
+      "freshness": "current"
+    },
+    {
+      "tool": "search_places",
+      "source": "unknown",
+      "retrieved_at": null,
+      "expires_at": null,
+      "freshness": "unknown"
+    },
+    {
+      "tool": "get_route",
+      "source": "unknown",
+      "retrieved_at": null,
+      "expires_at": null,
+      "freshness": "unknown"
+    },
+    {
+      "tool": "get_route",
+      "source": "unknown",
+      "retrieved_at": null,
+      "expires_at": null,
+      "freshness": "unknown"
+    }
+  ],
+  "operation_outcomes": [
+    "found",
+    "found",
+    "found",
+    "found"
+  ],
+  "raw_sections": {
+    "overview": "Offline",
+    "itinerary": "",
+    "flights": "- Fixture \u00b7 retrieved (group coverage)",
+    "hotels": "- Test Inn \u00b7 retrieved (per_room coverage)",
+    "budget": "- Flights \u00b7 retrieved 6500.0 INR\n- Hotels & Accommodations \u00b7 retrieved 4000.0 INR\n- Cab & Local Transit \u00b7 estimated 5400.0 INR\n- Food & Dining \u00b7 estimated 6600.0 INR\n- Sightseeing & Entry Tickets \u00b7 estimated 2000.0 INR\n- Miscellaneous \u00b7 estimated 2800.0 INR",
+    "recommendations": ""
+  },
+  "final_response": "Offline"
+}

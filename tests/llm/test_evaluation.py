@@ -4,7 +4,7 @@ from evals.run import evaluate, score, DATA, ROOT
 
 def test_evaluation():
     report=evaluate()
-    (ROOT/"results/wayfarer_v1.json").write_text(json.dumps(report,indent=2))
+    (ROOT/"results/wayfarer_v1_phase_J.json").write_text(json.dumps(report,indent=2))
     print(report["metrics"])
     for case,row in zip(DATA["cases"],report["cases"]):
         if case.get("abstain"):

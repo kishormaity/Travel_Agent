@@ -74,7 +74,7 @@ async function test(){
     await sleep(400)
     assert.ok(await run("document.documentElement.scrollWidth<=innerWidth"))
     const {data}=await cmd("Page.captureScreenshot",{format:"png"})
-    fs.writeFileSync(path.join(os.tmpdir(),"wayfarer_H_"+name+".png"),Buffer.from(data,"base64"))
+    fs.writeFileSync(path.join(os.tmpdir(),"wayfarer_J_"+name+".png"),Buffer.from(data,"base64"))
     console.log("Captured",name)
   }
   const waitFor=s=>until(()=>run("document.body.innerText.includes("+JSON.stringify(s)+")"),s)
@@ -134,6 +134,8 @@ async function test(){
     await click(label,"#trip-workspace nav button")
     await waitFor(expected)
     if(label==="Itinerary"){
+      await waitFor("Schedule")
+      await shot("schedule")
       await click("Day 2")
       assert.equal(await run("document.querySelectorAll('details[open]').length"),1)
       await click("Read generated report")
@@ -183,6 +185,9 @@ async function test(){
   await click("Budget","#trip-workspace nav button")
   await waitFor("Within budget")
   await shot("complete")
+  await click("Itinerary","#trip-workspace nav button")
+  await waitFor("50 min activity circuit")
+  await shot("optimized")
   await click("My Trips")
   await click("End session")
   await waitFor("Session ended")

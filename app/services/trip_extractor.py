@@ -43,6 +43,13 @@ def extract_structured_trip_data(
     weather: list[dict[str, Any]] = []
     attractions: list[dict[str, Any]] = []
 
+    from datetime import timezone
+    from app.schemas.travel import evidence
+    from app.services.scope import scope
+    from app.services.trip_planning import build, reconcile
+    intent = scope(user_goal)
+    planning = None
+    observed = []
     outcomes = []
     # Keep the requested searches even when no usable provider rows survive.
     searches = {"search_hotels": [], "search_flights": []}
@@ -70,8 +77,20 @@ def extract_structured_trip_data(
                     break
         records = rows if isinstance(rows, list) else [rows]
         records = [r.model_dump() if hasattr(r, "model_dump") else r for r in records]
-        records = [r for r in records if isinstance(r, dict) and r and not r.get("error")
+        records = [dict(r) for r in records if isinstance(r, dict) and r and not r.get("error")
                    and r.get("success") is not False and r.get("status") != "no_route_found"]
+        for row in records:
+            proof = evidence(row,getattr(task,"finished_at",None))
+            freshness = proof.freshness(datetime.now(timezone.utc))
+            observed.append(dict(tool=task.tool_name,source=proof.source.name,
+                                 retrieved_at=proof.retrieved_at.isoformat() if proof.retrieved_at else None,
+                                 expires_at=proof.expires_at.isoformat() if proof.expires_at else None,
+                                 freshness=freshness))
+            if task.tool_name in ("search_hotels","search_flights") and (proof.retrieved_at or row.get("expires_at")):
+                row["freshness"] = freshness
+                if freshness=="expired" or proof.missing:
+                    row.update(price_source="unavailable",price=None,total_price=None,
+                               price_per_night=None,total_round_trip_price=None)
         if task.tool_name == "search_flights":
             records = [r for r in records if r.get("route_match") is not False]
             if (form.max_stops == "NON_STOP" if form else re.search(r"\b(non[- ]?stop|direct)\b", user_goal, re.I)):
@@ -222,7 +241,7 @@ def extract_structured_trip_data(
     }
 
     # Ensure attractions exist for destination (fallback to Bengaluru defaults if needed)
-    if not attractions and any("bengaluru" in d.lower() or "bangalore" in d.lower() or "blr" in d.lower() for d in destinations):
+    if not execution_plan and not attractions and any("bengaluru" in d.lower() or "bangalore" in d.lower() or "blr" in d.lower() for d in destinations):
         attractions = [dict(a) for a in DEFAULT_BENGALURU_ATTRACTIONS]
 
     # 3. Dynamic Day-wise Itinerary
@@ -260,7 +279,15 @@ def extract_structured_trip_data(
         covered = {str(row.get("city","")).casefold() for row in hotels + attractions + weather}
         if status=="complete" and any(city.casefold() not in covered for city in destinations):
             status = "partial"
-    budget_data = _calculate_budget_breakdown("", user_budget, flights, hotels, travelers,
+    pricing_hotels = hotels
+    if execution_plan and intent=="complete":
+        planning,pricing_hotels = build(user_goal,destinations,start_date,duration_days,group,currency,
+                                        user_budget,hotels,attractions,routes,flights)
+        if not flights:
+            planning["issues"].append("Flight schedule unavailable")
+        if incomplete:
+            planning["issues"].append("Incomplete provider results")
+    budget_data = _calculate_budget_breakdown("", user_budget, flights, pricing_hotels, travelers,
                                               duration_days, destinations, trip_type, currency, group,
                                               hotel_requests=() if form and len(destinations)==1 else searches["search_hotels"],
                                               flight_requests=searches["search_flights"],
@@ -272,6 +299,14 @@ def extract_structured_trip_data(
     if not roundtrip and duration_days > 1:
         last = itinerary_days[-1]
         last.update(title="Rest and departure planning", transit=None, activities=last["activities"][:2])
+    if planning is not None:
+        old_weather = {d["day"]: d.get("weather") for d in itinerary_days}
+        itinerary_days = planning.pop("days")
+        for day in itinerary_days:
+            day["weather"] = old_weather.get(day["day"])
+        reconcile(planning,budget_data,flights,routes,user_goal,pricing_hotels,attractions)
+    elif intent in ("search_flights","search_hotels","convert_currency","get_route","get_current_weather"):
+        itinerary_days = []
     for key, records in (("flights", flights), ("hotels", hotels)):
         canonical_sections[key] = "\n".join(
             f"- {r.get('airline') or r.get('name') or key} · {r.get('price_source', 'unavailable')} "
@@ -309,7 +344,9 @@ def extract_structured_trip_data(
         "routes": routes,
         "weather": weather,
         "attractions": attractions,
-        "budget": budget_data,
+        "budget": budget_data, "planning": planning, "observations": observed[:100],
+        "operation_outcomes": [{"ok":"found","failure":"failed","partial":"incomplete","empty":"empty"}[s]
+                               for s in outcomes],
         "raw_sections": canonical_sections,
         "final_response": final_response,
     }

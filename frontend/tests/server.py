@@ -1,6 +1,7 @@
 """Loopback-only synthetic coordinator launched by tests/browser.mjs."""
 import os
 import time
+from datetime import datetime, timezone, timedelta
 import json
 import sys
 import threading
@@ -60,7 +61,17 @@ class Synthetic:
             rows["search_flights"][0].update(fare_scope="group", direction="outbound")
             if "complete dated" in user_goal:
                 assert "starting 2027-03-01" in user_goal
-                rows["search_flights"][0].update(departure_date="2027-03-01")
+                now = datetime.now(timezone.utc)
+                for key in ("search_flights","search_hotels"):
+                    rows[key][0].update(retrieved_at=now.isoformat(),expires_at=(now+timedelta(minutes=10)).isoformat(),
+                                        fees_included=True,available=True,provider="Synthetic")
+                rows["search_flights"][0].update(departure_date="2027-03-01",arrival_date="2027-03-01",
+                                                  arrival_time="08:00",passenger_count=1)
+                rows["search_hotels"][0].update(capacity=2,occupancy_confirmed=True,transport_cost=100,
+                                                check_in_time="10:00",check_out_time="11:00")
+                rows["search_places"][0].update(city="Jaipur",opens="09:00",closes="17:00",duration_minutes=60)
+                rows["get_route"]=[dict(origin="Garden Inn",destination="Amber Fort",duration_minutes=20),
+                                   dict(origin="Amber Fort",destination="Garden Inn",duration_minutes=30)]
                 rows["search_hotels"][0].update(check_in_date="2027-03-01",check_out_date="2027-03-04")
             rows["search_hotels"][0].update(price_per_night=2200, room_scope="all_rooms",
                                              currency="INR", price_source="retrieved")

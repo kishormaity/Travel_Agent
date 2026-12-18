@@ -93,8 +93,10 @@ class AttemptWindows:
 attempts = AttemptWindows()
 
 
-def travel_attempt(provider):
+def travel_attempt(provider, units=1):
     from app.core.config import settings
     if not settings.provider_enabled(provider):
         raise ValueError("Provider disabled")
+    from app.core.provider_limits import limits
+    limits.reserve(provider, units)
     attempts.charge("travel")
