@@ -245,3 +245,21 @@ test("itinerary shows booking unavailable without a transaction control",()=>{
   assert.match(html,/Booking unavailable/)
   assert.doesNotMatch(html,/<form|href=|>Book now|>Pay now/i)
 })
+
+test("reservation history distinguishes simulated evidence and no payment",()=>{
+  const {SandboxDetails}=loadTS("../src/components/BookingDemo")
+  const item={state:"STATUS_UNKNOWN",component:"hotel",approval:"CONSUMED",terms:{adults:2,
+    cancellation:"No refund",conditions:"No actual reservation",product:{city:"Fixture"},
+    price:{currency:"INR",base:100000,taxes:12000,mandatory_fees:3000,total:115000}}}
+  const html=renderToStaticMarkup(createElement(SandboxDetails,{item}))
+  for(const text of ["Sandbox status","Outcome unknown","Not applicable","INR 1150.00",
+    "CONSUMED","Draft hotel replanning request"])assert.ok(html.includes(text),text)
+  assert.doesNotMatch(html,/href=|<form|Payment confirmed|Ticket issued/i)
+})
+test("synthetic reference cannot appear as a travel document",()=>{
+  const {SandboxDetails}=loadTS("../src/components/BookingDemo")
+  const html=renderToStaticMarkup(createElement(SandboxDetails,{item:{state:"CONFIRMED",
+    reference:"SIM-test",terms:{product:{city:"Example"},price:{currency:"INR",total:0}}}}))
+  assert.match(html,/Simulation reference/)
+  assert.match(html,/Not valid for travel/)
+})

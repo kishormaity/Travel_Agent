@@ -156,20 +156,49 @@ export async function getTrip(id:string,signal:AbortSignal){
   return trip
 }
 
+export type Component="hotel"|"flight"
+type Leg={origin:string,destination:string,departure:string,arrival:string,number:string,cabin:string,baggage:string}
 export type Simulation={
   sandbox:true,state:string,offer_id?:string,approval_id?:string,revision?:number,native_id?:string,
-  expires_at?:string,reference?:string,
+  expires_at?:string,reference?:string,component?:Component,attempt_id?:string,approval?:string,
+  offer_expires_at?:string,approval_expires_at?:string,created_at?:string,preparation_expired?:boolean,
+  events?:{state:string,created_at:string}[],current?:boolean,trip_id?:string,
   terms?:{adults:number,cancellation:string,conditions:string,
-    product:{city:string,check_in:string,check_out:string,category:string},
+    product:{city:string,check_in:string,check_out:string,category:string}|{legs:Leg[]},
     price:{currency:string,base:number,taxes:number,mandatory_fees:number,total:number}}
 }
+function checkedSimulation(result:Simulation,tripId:string){
+  if(result?.sandbox!==true || typeof result.state!=="string" ||
+    (result.state!=="DRAFT" && (result.trip_id!==tripId || !uuid.test(result.offer_id??"") ||
+    !["hotel","flight"].includes(result.component??"") || result.terms?.price?.currency!=="INR")))invalid()
+  return result
+}
 export async function sandboxAction(tripId:string,
-  operation:"status"|"offer"|"approve"|"reject"|"simulate"|"reconcile",item?:Simulation):Promise<Simulation>{
+  operation:"status"|"offer"|"approve"|"reject"|"simulate"|"reconcile",item?:Simulation,component:Component="hotel"):Promise<Simulation>{
   const owner=current
   if(!owner || !/^trip-[a-f0-9]{32}$/.test(tripId))throw new PublicError(messages[401])
   const res=await send("/trips/"+tripId+"/sandbox",{method:"POST",signal:AbortSignal.timeout(15000),
-    body:JSON.stringify({operation,offer_id:item?.offer_id,approval_id:operation==="simulate"?item?.approval_id:undefined})},owner)
-  const result=await res.json()
-  if(current!==owner || result?.sandbox!==true || typeof result.state!=="string")invalid()
+    body:JSON.stringify({operation,component,offer_id:item?.offer_id,approval_id:operation==="simulate"?item?.approval_id:undefined})},owner)
+  const result=checkedSimulation(await res.json(),tripId)
+  if(current!==owner || (result.component && result.component!==component))invalid()
   return result
+}
+async function readSandbox(tripId:string,suffix:string){
+  if(!/^trip-[a-f0-9]{32}$/.test(tripId))invalid()
+  const owner=chatOwner()
+  const res=await send("/trips/"+tripId+"/sandbox/history"+suffix,{method:"GET",signal:AbortSignal.timeout(15000)},owner)
+  const result=await res.json()
+  if(current!==owner || result?.sandbox!==true)invalid()
+  return result
+}
+export async function sandboxHistory(tripId:string,before?:number){
+  const page=await readSandbox(tripId,before?"?before="+before:"")
+  if(!Array.isArray(page.items)||page.items.length>20||(page.before!=null&&!Number.isSafeInteger(page.before)))invalid()
+  return {items:page.items.map((row:Simulation)=>checkedSimulation(row,tripId)) as Simulation[],before:page.before as number|undefined}
+}
+export async function sandboxDetail(tripId:string,id:string){
+  if(!uuid.test(id))invalid()
+  const detail=checkedSimulation(await readSandbox(tripId,"/"+id),tripId)
+  if(detail.offer_id!==id)invalid()
+  return detail
 }

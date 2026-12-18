@@ -28,3 +28,7 @@ J3 remains blocked after four initialization denials. Attribution is unknown. [K
 ## Phase L1 durable sandbox
 
 [L09](phase_L/L09_phase_L1_completion_and_remaining_gaps.md) summarizes synthetic approvals and recovery. Alembic l001 is required for the updated application. [L08](phase_L/L08_regression_and_restart_evidence.md) records 612 unique passes and isolated PostgreSQL 17.12 and 18.7 restart verification. Anonymous identity is limited. J3 remains blocked. No real booking path. Independent review pending.
+
+## Phase L2 reservation management
+
+[L16](phase_L/L16_phase_L2_completion_and_release_readiness.md) records owner-scoped synthetic history, component outcomes and independent review gates. l001 unchanged. [L14](phase_L/L14_final_feature_regression.md) reconciles 634 passing identities, including the prior 612. [L15](phase_L/L15_consolidated_capability_inventory.md) classifies verified and missing capabilities. No real transaction support. Cancellation deferred. Anonymous recovery unresolved.

@@ -64,7 +64,7 @@ export function Navbar() {
                   {reading?<p role="status" className="p-3">Loading trips…</p>:historyError?
                     <p role="alert" className="p-3">{historyError}</p>:history.length===0?
                     <p className="p-3 text-sm">No saved trips in this session.</p>:
-                    history.map(item=><button key={item.trip_id} className="block w-full text-left p-3 text-sm hover:bg-stone-50 wrap-anywhere"
+                    history.map(item=><div key={item.trip_id}><button className="block w-full text-left p-3 text-sm hover:bg-stone-50 wrap-anywhere"
                       onClick={async()=>{
                         await openTrip(item.trip_id)
                         const state=useTripStore.getState()
@@ -78,7 +78,16 @@ export function Navbar() {
                       {item.saved_at && <span className="block text-xs text-stone-600">
                         {new Date(item.saved_at).toLocaleString()} · v{item.revision}
                       </span>}
-                    </button>)}
+                    </button>
+                    <button className="text-xs text-amber-900 px-3 pb-3 underline" onClick={async()=>{
+                      await openTrip(item.trip_id)
+                      const state=useTripStore.getState()
+                      if(!state.historyError && !state.reading && state.savedTripId===item.trip_id){
+                        close()
+                        setActiveTab("itinerary")
+                        document.getElementById("trip-workspace")?.scrollIntoView()
+                      }
+                    }}>View sandbox reservations</button></div>)}
                 </div>
                 <button className="block p-3 text-sm text-rose-800" onClick={()=>{close();void endSession()}}>End session</button>
               </div>
