@@ -24,3 +24,7 @@ Local H checkpoint d19276c supersedes the preceding uncommitted status. J change
 ## Phase K1 offline review
 
 J3 remains blocked after four initialization denials. Attribution is unknown. [K09](phase_K/K09_phase_K1_completion_report.md) covers synthetic offer matching, one-use approvals, checkout validation and state reconciliation. [K07](phase_K/K07_synthetic_booking_regression_results.md) records 536 passes and the infrastructure exclusions. Real transactions remain disabled. No approved migration or Phase K2 activation. Phase J and K1 remain uncommitted.
+
+## Phase L1 durable sandbox
+
+[L09](phase_L/L09_phase_L1_completion_and_remaining_gaps.md) summarizes synthetic approvals and recovery. Alembic l001 is required for the updated application. [L08](phase_L/L08_regression_and_restart_evidence.md) records 612 unique passes and isolated PostgreSQL 17.12 and 18.7 restart verification. Anonymous identity is limited. J3 remains blocked. No real booking path. Independent review pending.

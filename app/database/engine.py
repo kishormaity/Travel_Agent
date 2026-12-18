@@ -42,8 +42,11 @@ def transaction(engine):
 
 def verify(engine):
     with transaction(engine) as conn:
-        if conn.scalars(text("SELECT version_num FROM alembic_version")).all() != ["f001"]:
+        if conn.scalars(text("SELECT version_num FROM alembic_version")).all() != ["l001"]:
             raise Unavailable()
+        conn.execute(text("SELECT o.digest,d.approved,a.consumed_at,b.state,r.reference,e.seq FROM "
+                          "sandbox_offers o,sandbox_decisions d,sandbox_approvals a,sandbox_attempts b,"
+                          "sandbox_receipts r,sandbox_events e LIMIT 0"))
         conn.execute(text("SELECT s.owner,c.id,m.position,t.id,r.snapshot FROM sessions s, conversations c, "
                           "messages m, trips t, trip_revisions r LIMIT 0"))
 

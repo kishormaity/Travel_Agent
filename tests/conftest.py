@@ -164,6 +164,8 @@ def isolated_database(monkeypatch):
         scoped = url.update_query_dict({"options": "-csearch_path=" + name})
         monkeypatch.setenv("WAYFARER_DATABASE_URL", scoped.render_as_string(hide_password=False))
         command.upgrade(Config("alembic.ini"), "head")
+        # Release the setup pool before tests that restart the isolated postmaster.
+        engine.dispose()
         yield name
     finally:
         with engine.begin() as conn:

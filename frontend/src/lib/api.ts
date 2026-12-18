@@ -155,3 +155,21 @@ export async function getTrip(id:string,signal:AbortSignal){
   if(current!==owner || trip.trip_id!==id)invalid()
   return trip
 }
+
+export type Simulation={
+  sandbox:true,state:string,offer_id?:string,approval_id?:string,revision?:number,native_id?:string,
+  expires_at?:string,reference?:string,
+  terms?:{adults:number,cancellation:string,conditions:string,
+    product:{city:string,check_in:string,check_out:string,category:string},
+    price:{currency:string,base:number,taxes:number,mandatory_fees:number,total:number}}
+}
+export async function sandboxAction(tripId:string,
+  operation:"status"|"offer"|"approve"|"reject"|"simulate"|"reconcile",item?:Simulation):Promise<Simulation>{
+  const owner=current
+  if(!owner || !/^trip-[a-f0-9]{32}$/.test(tripId))throw new PublicError(messages[401])
+  const res=await send("/trips/"+tripId+"/sandbox",{method:"POST",signal:AbortSignal.timeout(15000),
+    body:JSON.stringify({operation,offer_id:item?.offer_id,approval_id:operation==="simulate"?item?.approval_id:undefined})},owner)
+  const result=await res.json()
+  if(current!==owner || result?.sandbox!==true || typeof result.state!=="string")invalid()
+  return result
+}

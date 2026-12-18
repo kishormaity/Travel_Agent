@@ -119,8 +119,8 @@ def test_migration_lifecycle(monkeypatch):
     with restart(monkeypatch) as (_, service, _):
         assert count(service, "sessions") == 0
         with service.engine.connect() as conn:
-            assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "f001"
-            print("PostgreSQL migration f001", conn.scalar(text("SHOW server_version")))
+            assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "l001"
+            print("PostgreSQL migration l001", conn.scalar(text("SHOW server_version")))
     command.downgrade(config, "base")
     with pytest.raises(Unavailable):
         Orchestrator(Agent())
