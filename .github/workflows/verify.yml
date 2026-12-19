@@ -45,6 +45,7 @@ jobs:
           uv run --no-sync pytest tests/test_dag_validation.py tests/test_scheduler.py tests/test_resilience.py tests/test_response_formatting.py tests/test_state_reconciliation.py tests/regression/ -q -rxX
           uv run --no-sync pytest tests/test_api_endpoints.py -q
           uv run --no-sync pytest tests/test_geographic_and_hotel_hardening.py tests/test_hasdata_accommodation.py tests/test_flight_quality_reliability.py tests/test_flight_data_integrity.py tests/test_rajasthan_reliability.py tests/test_tools.py tests/test_flight_ccu_blr_oneway.py tests/test_fli_integration.py::test_provider_fallback_when_fli_offline tests/test_fli_integration.py::test_both_flight_providers_unavailable -k 'not live_octotrip_integration' -q --tb=short
+          uv run --no-sync pytest tests/regression/contract_phase_j.py -q --tb=short
           uv run --no-sync pytest tests/llm/ -q --tb=short
   frontend:
     runs-on: ubuntu-24.04

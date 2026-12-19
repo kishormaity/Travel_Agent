@@ -12,7 +12,7 @@ No approval to provision, migrate, deploy or exercise live services is implied. 
 WAYFARER_ENV=production
 WAYFARER_ORIGINS=https://wayfarer.example.com
 WAYFARER_SESSION_SECRET=<random-secret>
-WAYFARER_DATABASE_URL=postgresql+psycopg://<role>:<url-encoded-password>@<direct-host>:5432/<database>?sslmode=verify-full&sslrootcert=system
+WAYFARER_DATABASE_URL=postgresql+psycopg://<role>:<password>@<direct-host>:5432/<database>?sslmode=verify-full&sslrootcert=system
 WAYFARER_MAX_EXECUTIONS=2
 WAYFARER_EXECUTION_SECONDS=90
 WAYFARER_SESSIONS_PER_MINUTE=30

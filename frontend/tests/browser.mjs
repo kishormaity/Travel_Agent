@@ -48,8 +48,13 @@ async function test(){
      "--no-default-browser-check","--remote-debugging-port=0","--user-data-dir="+profile,
      "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1","about:blank"])
   const portFile=path.join(profile,"DevToolsActivePort")
-  await until(()=>fs.existsSync(portFile),"Chrome")
-  const port=fs.readFileSync(portFile,"utf8").split(/\s/)[0]
+  const port=await until(()=>{
+    try{
+      return fs.readFileSync(portFile,"utf8").match(/^(\d+)\r?\n/)?.[1]
+    }catch(error){
+      if(!["ENOENT","EBUSY"].includes(error.code))throw error
+    }
+  },"Chrome")
   const tab=(await (await fetch("http://127.0.0.1:"+port+"/json/list")).json()).find(t=>t.type==="page")
   ws=new WebSocket(tab.webSocketDebuggerUrl)
   await new Promise(resolve=>ws.onopen=resolve)

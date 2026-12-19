@@ -45,7 +45,8 @@ docker run --rm --entrypoint id wayfarer:h -u
 docker network create --internal wf-h
 export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
 export WAYFARER_SESSION_SECRET="$(openssl rand -hex 32)"
-export WAYFARER_DATABASE_URL="postgresql+psycopg://postgres:$POSTGRES_PASSWORD@wf-db:5432/wayfarer_test"
+PW="$POSTGRES_PASSWORD"
+export WAYFARER_DATABASE_URL="postgresql+psycopg://postgres:$PW@wf-db:5432/wayfarer_test"
 export WAYFARER_ENV=development REMOTE_MCP_ENABLED=false GROQ_API_KEY=offline-placeholder
 docker run -d --name wf-db --network wf-h -e POSTGRES_PASSWORD -e POSTGRES_DB=wayfarer_test postgres:18.7
 for i in $(seq 1 30); do docker exec wf-db pg_isready -U postgres -d wayfarer_test && break || sleep 1; done
