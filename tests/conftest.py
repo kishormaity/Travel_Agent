@@ -83,6 +83,11 @@ def offline_attempts(monkeypatch, request):
     from langchain_core.runnables import RunnableLambda
     from app.mcp.remote.manager import RemoteMCPClientManager
 
+    from app.core.provider_limits import limits
+
+    # Isolate synthetic cases without relaxing any within-case rate or credit limits.
+    monkeypatch.setattr(limits, "calls", {})
+    monkeypatch.setattr(limits, "spent", {})
     attempts = []
     monkeypatch.setenv("WAYFARER_ENV", "development")
     monkeypatch.delenv("WAYFARER_SESSION_SECRET", raising=False)
