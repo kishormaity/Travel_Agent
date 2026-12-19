@@ -26,6 +26,9 @@ def test_rate_missing():
 
 @pytest.fixture
 def provider(monkeypatch):
+    # Each mocked search starts with its own allowance, even on fast runners.
+    from app.core import provider_limits
+    monkeypatch.setattr(provider_limits, "limits", provider_limits.Limits())
     manager = Mock(return_value={"success": True, "data": {"json": {"properties": [{"name": "Inn"}]}}})
     monkeypatch.setattr(hotels.remote_mcp_manager, "execute_tool", manager)
     monkeypatch.setattr(hotels.settings, "hasdata_api_key", "fixture")
