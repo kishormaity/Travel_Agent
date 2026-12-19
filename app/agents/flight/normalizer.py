@@ -1,3 +1,4 @@
+from app.schemas.pricing import positive
 import json
 from typing import Any, Dict, List, Optional
 from app.schemas.flight import FlightSegment, FlightLayover, NormalizedFlightOffer
@@ -272,20 +273,8 @@ def _parse_baggage_str(baggage_raw: Any) -> tuple[str, str, str]:
     """Parse raw baggage string into (overall, cabin, checked)."""
     if baggage_raw is not None and str(baggage_raw).strip():
         b_str = str(baggage_raw).strip()
-        b_lower = b_str.lower()
-        if "15" in b_lower:
-            cabin = "7 kg cabin baggage included"
-            checked = "15 kg checked baggage included"
-        elif "no checked" in b_lower or "0 kg" in b_lower or (("cabin only" in b_lower or "cabin baggage only" in b_lower) and "checked" not in b_lower):
-            cabin = "7 kg cabin baggage included"
-            checked = "0 kg (No checked bag included)"
-        elif "checked" in b_lower:
-            cabin = "7 kg cabin baggage included"
-            checked = b_str
-        else:
-            cabin = b_str
-            checked = "Checked baggage policy depends on airline fare rules"
-        return b_str, cabin, checked
+        return b_str, (b_str if "cabin" in b_str.lower() else "Cabin allowance unknown"), (
+            b_str if "checked" in b_str.lower() else "Checked allowance unknown")
     return "Baggage information unavailable", "Cabin baggage allowance unverified", "Checked baggage allowance unverified"
 
 
@@ -393,7 +382,7 @@ def normalize_octotrip_flight(
         ret_dest = return_obj.get("arrival") or (inbound_segments[-1].destination if inbound_segments else None)
 
     # Flight numbers
-    flight_numbers = item.get("flight_numbers", [])
+    flight_numbers = list(item.get("flight_numbers") or [])
     if not flight_numbers and segments:
         flight_numbers = [s.flight_number for s in segments if s.flight_number]
     if is_round_trip and inbound_segments:
@@ -408,13 +397,13 @@ def normalize_octotrip_flight(
     out_origin = outbound.get("departure") or (segments[0].origin if segments else origin_hint)
     out_dest = outbound.get("arrival") or (segments[-1].destination if segments else dest_hint)
     adults_cnt = int(item.get("adults") or adults or 1)
-    offer_id = str(item.get("id") or f"octo_{item.get('gate', 'direct')}_{'_'.join(flight_numbers)}")
+    offer_id = str(item["id"]) if item.get("id") else None
 
-    # Booking URL: Ensure each booking redirect corresponds to the specific offer ID
+    # Retain only provider links.
     booking_url = item.get("booking_url")
-    if not booking_url or not str(booking_url).startswith("http"):
-        booking_url = f"https://flights.octotrip.com/offers/{offer_id}?origin={out_origin}&dest={out_dest}&adults={adults_cnt}"
-    is_bookable = bool(booking_url and str(booking_url).startswith("http"))
+    if not booking_url or not str(booking_url).startswith(("https://", "http://")):
+        booking_url = None
+    is_bookable = bool(booking_url and str(booking_url).startswith(("https://", "http://")))
 
     # Missing fields tracking
     missing_fields = []
@@ -433,7 +422,7 @@ def normalize_octotrip_flight(
     if not item.get("price_verification_timestamp"):
         missing_fields.append("price_verification_timestamp")
     from datetime import datetime
-    price_ts = item.get("price_verification_timestamp") or datetime.now().strftime("%Y-%m-%dT%H:%M:%SZ")
+    price_ts = item.get("price_verification_timestamp")
 
     # Dates
     dep_date = outbound.get("departure_date")
@@ -450,14 +439,13 @@ def normalize_octotrip_flight(
             pass
 
     # Durations: KEEP OUTBOUND AND INBOUND DURATIONS SEPARATE!
-    # DO NOT CALCULATE TOTAL FLIGHT DURATION BY ADDING OUTBOUND AND RETURN DURATIONS!
     outbound_dur = outbound.get("duration_minutes") or sum(s.duration_minutes or 0 for s in segments)
     outbound_dur_formatted = f"{outbound_dur // 60}h {outbound_dur % 60}m" if outbound_dur else ""
     inbound_dur_formatted = f"{inbound_dur // 60}h {inbound_dur % 60}m" if inbound_dur else ""
 
     if is_round_trip and outbound_dur_formatted and inbound_dur_formatted:
         duration_formatted = f"Outbound: {outbound_dur_formatted}, Return: {inbound_dur_formatted}"
-        total_duration_minutes = outbound_dur  # Outbound flight duration
+        total_duration_minutes = outbound_dur + inbound_dur
     elif outbound_dur:
         total_duration_minutes = outbound_dur
         duration_formatted = outbound_dur_formatted
@@ -485,13 +473,7 @@ def normalize_octotrip_flight(
     )
 
     # Pricing: round-trip price is explicitly tracked so it is never presented as one-way
-    raw_price = item.get("price") or item.get("total_price")
-    price_val = None
-    if raw_price is not None:
-        try:
-            price_val = float(raw_price)
-        except (ValueError, TypeError):
-            price_val = None
+    price_val = positive(item.get("total_price")) or positive(item.get("price"))
     total_rt_price = price_val if is_round_trip else None
 
     # Passenger counts
@@ -500,7 +482,6 @@ def normalize_octotrip_flight(
     infants_cnt = int(item.get("infants") or infants or 0)
     passenger_cnt = adults_cnt + children_cnt + infants_cnt
 
-    offer_id = f"octo_{item.get('gate', 'direct')}_{'_'.join(flight_numbers)}"
 
     outbound_carriers = [s.carrier for s in segments if s.carrier and s.carrier != "Unknown"]
     inbound_carriers = [s.carrier for s in inbound_segments if s.carrier and s.carrier != "Unknown"]
@@ -556,7 +537,9 @@ def normalize_octotrip_flight(
         duration_formatted=duration_formatted,
         total_duration_minutes=total_duration_minutes,
         price=price_val,
-        currency=item.get("currency") or currency or "INR",
+        currency=item.get("currency"),
+        journey_scope="round_trip" if is_round_trip else "one_way",
+        price_source="retrieved" if price_val else "unavailable",
         fare_type=fare_type_val,
         baggage=bag_info["baggage"],
         cabin_baggage=bag_info["cabin_baggage"],
@@ -583,7 +566,7 @@ def rank_flight_offers(offers: List[NormalizedFlightOffer]) -> Dict[str, List[No
     """
     Rank flight offers according to four standard dimensions using the actual total price:
     1. Cheapest: lowest total round-trip price (or one-way price). Strict monotonic order.
-    2. Fastest: shortest outbound journey duration (never summing outbound + return).
+    2. Fastest: shortest available journey duration including the return for combined offers.
     3. Fewest Stops: lowest total stops first, then lowest price.
     4. Best Value: composite trade-off between price, duration, and convenience.
     """
@@ -595,39 +578,38 @@ def rank_flight_offers(offers: List[NormalizedFlightOffer]) -> Dict[str, List[No
             "fewest_stops": [],
         }
 
-    def _effective_price(f: NormalizedFlightOffer) -> float:
-        if f.is_round_trip and f.total_round_trip_price is not None:
-            return f.total_round_trip_price
-        return f.price if f.price is not None else float("inf")
+    unique = {}
+    for offer in offers:
+        offer.rankings.clear()
+        offer.best_value_score = None
+        key = offer.model_dump_json(exclude={"raw_metadata"})
+        unique.setdefault(key, offer)
+    offers = [f for f in unique.values() if f.route_match]
 
-    # 1. Cheapest: Sort strictly by effective price
-    cheapest = sorted(offers, key=lambda f: (f.price is None, _effective_price(f)))
-    for rank, offer in enumerate(cheapest, 1):
-        offer.rankings["cheapest_rank"] = rank
+    def _effective_price(f):
+        return positive(f.total_round_trip_price if f.is_round_trip else f.price)
 
-    def _journey_duration(f: NormalizedFlightOffer) -> Optional[int]:
-        if f.is_round_trip and f.outbound_duration_minutes and f.inbound_duration_minutes:
-            return f.outbound_duration_minutes + f.inbound_duration_minutes
-        return f.outbound_duration_minutes if f.outbound_duration_minutes is not None else f.total_duration_minutes
+    def _journey_duration(f):
+        if f.is_round_trip:
+            if positive(f.outbound_duration_minutes) and positive(f.inbound_duration_minutes):
+                return f.outbound_duration_minutes + f.inbound_duration_minutes
+            return None if f.outbound_duration_minutes or f.inbound_duration_minutes else positive(f.total_duration_minutes)
+        return positive(f.outbound_duration_minutes or f.total_duration_minutes)
 
-    # 2. Fastest: Sort by total journey duration (outbound + inbound for RT, or outbound for OW)
-    fastest = sorted(
-        offers,
-        key=lambda f: (_journey_duration(f) is None, _journey_duration(f) if _journey_duration(f) is not None else float("inf")),
-    )
-    for rank, offer in enumerate(fastest, 1):
-        offer.rankings["fastest_rank"] = rank
+    priced = [f for f in offers if _effective_price(f) and f.currency]
+    if len({(f.currency, f.is_round_trip, f.direction, f.fare_scope) for f in priced}) > 1:
+        priced = []
+    cheapest = sorted(priced, key=_effective_price)
+    fastest = sorted([f for f in offers if _journey_duration(f)], key=_journey_duration)
+    fewest_stops = sorted([f for f in offers if f.total_stops >= 0],
+                          key=lambda f: (f.total_stops, _effective_price(f) if f in priced else float("inf")))
+    for name, group in (("cheapest", cheapest), ("fastest", fastest), ("fewest_stops", fewest_stops)):
+        for rank, offer in enumerate(group, 1):
+            offer.rankings[name + "_rank"] = rank
 
-    # 3. Fewest stops (total stops: outbound + inbound, tie-break on price)
-    fewest_stops = sorted(
-        offers,
-        key=lambda f: (f.total_stops, f.price is None, _effective_price(f)),
-    )
-    for rank, offer in enumerate(fewest_stops, 1):
-        offer.rankings["fewest_stops_rank"] = rank
-
+    offers = [f for f in priced if _journey_duration(f) and f.total_stops >= 0]
     # 4. Best Overall Value Composite
-    valid_prices = [_effective_price(f) for f in offers if f.price is not None]
+    valid_prices = [_effective_price(f) for f in offers]
     min_p = min(valid_prices) if valid_prices else 1.0
     max_p = max(valid_prices) if valid_prices else 1.0
     p_range = (max_p - min_p) if (max_p > min_p) else 1.0
@@ -639,7 +621,7 @@ def rank_flight_offers(offers: List[NormalizedFlightOffer]) -> Dict[str, List[No
 
     for offer in offers:
         cur_p = _effective_price(offer)
-        p_norm = ((cur_p - min_p) / p_range) if offer.price is not None else 1.0
+        p_norm = ((cur_p - min_p) / p_range)
         dur_v = _journey_duration(offer)
         d_norm = (
             ((dur_v - min_d) / d_range)
@@ -687,10 +669,7 @@ def resolve_fli_airport_code(name_or_code: Any) -> str:
     up = s.upper()
     if up in _AIRPORT_NAME_TO_CODE:
         return _AIRPORT_NAME_TO_CODE[up]
-    for name, code in _AIRPORT_NAME_TO_CODE.items():
-        if name in up or up in name:
-            return code
-    return s[:3].upper()
+    return ""
 
 
 def _format_fli_dt(val: Any) -> tuple[str, str]:
@@ -720,7 +699,7 @@ def _parse_fli_leg(leg: Dict[str, Any], default_orig: str, default_dest: str) ->
     aircraft = leg.get("aircraft") or ""
     duration = leg.get("duration")
 
-    full_fn = f"{carrier_code}{flight_num}" if (carrier_code and flight_num and not flight_num.startswith(carrier_code)) else (flight_num or carrier_code)
+    full_fn = f"{carrier_code}{flight_num}" if (carrier_code and flight_num and not flight_num.startswith(carrier_code)) else flight_num
 
     return FlightSegment(
         carrier=carrier_name,
@@ -758,6 +737,9 @@ def normalize_fli_flight(
     primary_airline_name = item.get("primary_airline_name") or (legs[0].get("airline") if legs else "Unknown")
     booking_url = item.get("booking_url")
 
+    if not str(booking_url).startswith(("https://", "http://")):
+        booking_url = None
+
     # Round trip detection
     is_round_trip = bool(item.get("return_flight") or item.get("is_round_trip") or is_round_trip_requested)
 
@@ -777,10 +759,6 @@ def normalize_fli_flight(
                 arr_code = resolve_fli_airport_code(leg.get("arrival_airport") or leg.get("arrival_airport_name"))
                 if arr_code == dest_hint.upper():
                     reached_destination = True
-        if not inbound_legs_raw and len(legs) > 1:
-            mid = len(legs) // 2
-            outbound_legs_raw = legs[:mid]
-            inbound_legs_raw = legs[mid:]
     else:
         outbound_legs_raw = legs
         inbound_legs_raw = []
@@ -866,11 +844,10 @@ def normalize_fli_flight(
         except Exception:
             pass
 
-    price = float(item.get("price") or 0.0)
-    currency = item.get("currency") or preferred_currency
+    price = positive(item.get("price"))
+    currency = item.get("currency")
 
-    clean_dep = dep_time.replace(":", "") if dep_time else "0000"
-    offer_id = f"fli_{primary_airline}_{primary_fn or 'opt'}_{clean_dep}"
+    offer_id = str(item["id"]) if item.get("id") else None
 
     detected_cabin = None
     if legs and isinstance(legs[0], dict):
@@ -878,27 +855,11 @@ def normalize_fli_flight(
     if not detected_cabin:
         detected_cabin = item.get("cabin_class") or item.get("trip_class")
     
-    clean_cabin = str(detected_cabin).strip().upper() if detected_cabin else "ECONOMY"
-    if "BUSINESS" in clean_cabin:
-        fare_type = "Business Class"
-        cabin_baggage = "Cabin baggage (up to 10kg) included"
-        checked_baggage = "Checked baggage (2 pieces up to 35kg) included"
-        baggage = "Checked baggage (35kg) + Cabin baggage (10kg) included"
-    elif "FIRST" in clean_cabin:
-        fare_type = "First Class"
-        cabin_baggage = "Cabin baggage (up to 12kg) included"
-        checked_baggage = "Checked baggage (up to 40kg) included"
-        baggage = "Checked baggage (40kg) + Cabin baggage (12kg) included"
-    elif "PREMIUM" in clean_cabin:
-        fare_type = "Premium Economy"
-        cabin_baggage = "Cabin baggage (up to 7kg) included"
-        checked_baggage = "Checked baggage (up to 20kg) included"
-        baggage = "Checked baggage (20kg) + Cabin baggage (7kg) included"
-    else:
-        fare_type = "Economy"
-        cabin_baggage = "Cabin baggage (up to 7kg) included"
-        checked_baggage = "Checked baggage (up to 15kg) included"
-        baggage = "15kg checked + 7kg cabin baggage included"
+    fare_type = str(detected_cabin).replace("_", " ").title() if detected_cabin else None
+    baggage, cabin_baggage, checked_baggage = _parse_baggage_str(item.get("baggage"))
+    if not outbound_segments or any(not positive(s.duration_minutes) for s in outbound_segments + inbound_segments):
+        total_dur = outbound_dur = inbound_dur = None
+        duration_formatted = outbound_dur_formatted = inbound_dur_formatted = ""
 
     return NormalizedFlightOffer(
         provider="fli",
@@ -940,11 +901,14 @@ def normalize_fli_flight(
         inbound_stops=inbound_stops,
         total_stops=total_stops,
         total_round_trip_price=price if bool(inbound_segments) else None,
-        route_match=True,
+        route_match=bool(outbound_segments and out_orig == origin_hint.upper() and out_dest == dest_hint.upper()
+                         and (not inbound_segments or (ret_orig == out_dest and ret_dest == out_orig))),
         airport_notes=None,
         duration_formatted=duration_formatted,
         total_duration_minutes=total_dur,
         price=price,
+        price_source="retrieved" if price else "unavailable",
+        journey_scope="round_trip" if inbound_segments else ("unknown" if is_round_trip else "one_way"),
         currency=currency,
         fare_type=fare_type,
         baggage=baggage,
@@ -960,9 +924,9 @@ def normalize_fli_flight(
         adults=adults,
         children=children,
         infants=infants,
-        booking_url=booking_url or f"https://www.google.com/travel/flights?q=Flights%20from%20{out_orig}%20to%20{out_dest}&curr={currency}",
-        is_bookable=bool(booking_url and str(booking_url).startswith("http")),
-        price_verification_timestamp=datetime.now().strftime("%Y-%m-%dT%H:%M:%SZ"),
+        booking_url=booking_url,
+        is_bookable=bool(booking_url and str(booking_url).startswith(("https://", "http://"))),
+        price_verification_timestamp=item.get("price_verification_timestamp"),
         missing_fields=[],
         rankings={},
         raw_metadata=item,

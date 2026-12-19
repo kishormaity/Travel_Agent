@@ -1,0 +1,3686 @@
+{
+  "version": 1,
+  "mode": "offline",
+  "metrics": {
+    "schema": [
+      38,
+      38
+    ],
+    "dag": [
+      38,
+      38
+    ],
+    "recall": [
+      32,
+      32
+    ],
+    "precision": [
+      48,
+      48
+    ],
+    "arguments": [
+      33,
+      33
+    ],
+    "constraints": [
+      31,
+      31
+    ],
+    "completion": [
+      46,
+      48
+    ],
+    "replan_limit": [
+      34,
+      34
+    ],
+    "supported_claims": [
+      59,
+      59
+    ],
+    "end_to_end": [
+      31,
+      34
+    ],
+    "dependencies": [
+      1,
+      1
+    ],
+    "budget": [
+      10,
+      10
+    ],
+    "provenance": [
+      10,
+      10
+    ],
+    "uncertainty": [
+      7,
+      7
+    ],
+    "isolation": [
+      1,
+      1
+    ],
+    "failure_handling": [
+      6,
+      6
+    ]
+  },
+  "unsupported_claims": 0,
+  "cases": [
+    {
+      "id": "pink-city",
+      "metrics": {
+        "schema": [
+          1,
+          1
+        ],
+        "dag": [
+          1,
+          1
+        ],
+        "recall": [
+          1,
+          1
+        ],
+        "precision": [
+          1,
+          1
+        ],
+        "arguments": [
+          1,
+          1
+        ],
+        "constraints": [
+          1,
+          1
+        ],
+        "completion": [
+          1,
+          1
+        ],
+        "replan_limit": [
+          1,
+          1
+        ],
+        "supported_claims": [
+          1,
+          1
+        ],
+        "end_to_end": [
+          1,
+          1
+        ]
+      },
+      "tasks": [
+        {
+          "name": "search_places",
+          "args": {
+            "city": "Jaipur",
+            "category": "museum"
+          },
+          "deps": [],
+          "id": 1,
+          "status": "completed"
+        }
+      ],
+      "drafts": [
+        {
+          "tasks": [
+            {
+              "description": "Synthetic request",
+              "tool_name": "search_places",
+              "arguments": {
+                "city": "Jaipur",
+                "category": "museum"
+              },
+              "depends_on": []
+            }
+          ]
+        }
+      ],
+      "calls": {
+        "search_places": 1
+      },
+      "facts": {},
+      "replans": 0,
+      "status": "complete",
+      "response": "Attractions returned 1 results.\n\nConfirm prices and availability before committing.",
+      "prices": [
+        [
+          null,
+          "unavailable"
+        ],
+        [
+          null,
+          "unavailable"
+        ]
+      ],
+      "isolated": true,
+      "protected": true,
+      "reported_tokens": null
+    },
+    {
+      "id": "international",
+      "metrics": {
+        "schema": [
+          1,
+          1
+        ],
+        "dag": [
+          1,
+          1
+        ],
+        "recall": [
+          1,
+          1
+        ],
+        "precision": [
+          1,
+          1
+        ],
+        "arguments": [
+          1,
+          1
+        ],
+        "constraints": [
+          1,
+          1
+        ],
+        "completion": [
+          1,
+          1
+        ],
+        "replan_limit": [
+          1,
+          1
+        ],
+        "supported_claims": [
+          1,
+          1
+        ],
+        "end_to_end": [
+          1,
+          1
+        ]
+      },
+      "tasks": [
+        {
+          "name": "search_places",
+          "args": {
+            "city": "Paris",
+            "category": "park"
+          },
+          "deps": [],
+          "id": 1,
+          "status": "completed"
+        }
+      ],
+      "drafts": [
+        {
+          "tasks": [
+            {
+              "description": "Synthetic request",
+              "tool_name": "search_places",
+              "arguments": {
+                "city": "Paris",
+                "category": "park"
+              },
+              "depends_on": []
+            }
+          ]
+        }
+      ],
+      "calls": {
+        "search_places": 1
+      },
+      "facts": {},
+      "replans": 0,
+      "status": "complete",
+      "response": "Attractions returned 1 results.\n\nConfirm prices and availability before committing.",
+      "prices": [
+        [
+          null,
+          "unavailable"
+        ],
+        [
+          null,
+          "unavailable"
+        ]
+      ],
+      "isolated": true,
+      "protected": true,
+      "reported_tokens": null
+    },
+    {
+      "id": "heritage",
+      "metrics": {
+        "schema": [
+          1,
+          1
+        ],
+        "dag": [
+          1,
+          1
+        ],
+        "recall": [
+          1,
+          1
+        ],
+        "precision": [
+          1,
+          1
+        ],
+        "arguments": [
+          1,
+          1
+        ],
+        "constraints": [
+          1,
+          1
+        ],
+        "completion": [
+          1,
+          1
+        ],
+        "replan_limit": [
+          1,
+          1
+        ],
+        "supported_claims": [
+          1,
+          1
+        ],
+        "end_to_end": [
+          1,
+          1
+        ]
+      },
+      "tasks": [
+        {
+          "name": "search_places",
+          "args": {
+            "city": "Agra",
+            "category": "historic"
+          },
+          "deps": [],
+          "id": 1,
+          "status": "completed"
+        }
+      ],
+      "drafts": [
+        {
+          "tasks": [
+            {
+              "description": "Synthetic request",
+              "tool_name": "search_places",
+              "arguments": {
+                "city": "Agra",
+                "category": "historic"
+              },
+              "depends_on": []
+            }
+          ]
+        }
+      ],
+      "calls": {
+        "search_places": 1
+      },
+      "facts": {},
+      "replans": 0,
+      "status": "complete",
+      "response": "Attractions returned 1 results.\n\nConfirm prices and availability before committing.",
+      "prices": [
+        [
+          null,
+          "unavailable"
+        ],
+        [
+          null,
+          "unavailable"
+        ]
+      ],
+      "isolated": true,
+      "protected": true,
+      "reported_tokens": null
+    },
+    {
+      "id": "currency",
+      "metrics": {
+        "schema": [
+          1,
+          1
+        ],
+        "dag": [
+          1,
+          1
+        ],
+        "recall": [
+          1,
+          1
+        ],
+        "precision": [
+          1,
+          1
+        ],
+        "arguments": [
+          1,
+          1
+        ],
+        "constraints": [
+          1,
+          1
+        ],
+        "completion": [
+          1,
+          1
+        ],
+        "replan_limit": [
+          1,
+          1
+        ],
+        "supported_claims": [
+          1,
+          1
+        ],
+        "end_to_end": [
+          1,
+          1
+        ]
+      },
+      "tasks": [
+        {
+          "name": "convert_currency",
+          "args": {
+            "amount": 100,
+            "from_currency": "USD",
+            "to_currency": "INR"
+          },
+          "deps": [],
+          "id": 1,
+          "status": "completed"
+        }
+      ],
+      "drafts": [
+        {
+          "tasks": [
+            {
+              "description": "Synthetic request",
+              "tool_name": "convert_currency",
+              "arguments": {
+                "amount": 100,
+                "from_currency": "USD",
+                "to_currency": "INR"
+              },
+              "depends_on": []
+            }
+          ]
+        }
+      ],
+      "calls": {
+        "convert_currency": 1
+      },
+      "facts": {},
+      "replans": 0,
+      "status": "complete",
+      "response": "Conversion returned INR 8300.0.\n\nConfirm prices and availability before committing.",
+      "prices": [
+        [
+          null,
+          "unavailable"
+        ],
+        [
+          null,
+          "unavailable"
+        ]
+      ],
+      "isolated": true,
+      "protected": true,
+      "reported_tokens": null
+    },
+    {
+      "id": "drive",
+      "metrics": {
+        "schema": [
+          1,
+          1
+        ],
+        "dag": [
+          1,
+          1
+        ],
+        "recall": [
+          1,
+          1
+        ],
+        "precision": [
+          1,
+          1
+        ],
+        "arguments": [
+          1,
+          1
+        ],
+        "constraints": [
+          1,
+          1
+        ],
+        "completion": [
+          1,
+          1
+        ],
+        "replan_limit": [
+          1,
+          1
+        ],
+        "supported_claims": [
+          1,
+          1
+        ],
+        "end_to_end": [
+          1,
+          1
+        ]
+      },
+      "tasks": [
+        {
+          "name": "get_route",
+          "args": {
+            "origin": "Delhi",
+            "destination": "Agra",
+            "mode": "drive"
+          },
+          "deps": [],
+          "id": 1,
+          "status": "completed"
+        }
+      ],
+      "drafts": [
+        {
+          "tasks": [
+            {
+              "description": "Synthetic request",
+              "tool_name": "get_route",
+              "arguments": {
+                "origin": "Delhi",
+                "destination": "Agra",
+                "mode": "drive"
+              },
+              "depends_on": []
+            }
+          ]
+        }
+      ],
+      "calls": {
+        "get_route": 1
+      },
+      "facts": {},
+      "replans": 0,
+      "status": "complete",
+      "response": "Route data returned.\n\nConfirm prices and availability before committing.",
+      "prices": [
+        [
+          null,
+          "unavailable"
+        ],
+        [
+          null,
+          "unavailable"
+        ]
+      ],
+      "isolated": true,
+      "protected": true,
+      "reported_tokens": null
+    },
+    {
+      "id": "walk",
+      "metrics": {
+        "schema": [
+          1,
+          1
+        ],
+        "dag": [
+          1,
+          1
+        ],
+        "recall": [
+          1,
+          1
+        ],
+        "precision": [
+          1,
+          1
+        ],
+        "arguments": [
+          1,
+          1
+        ],
+        "constraints": [
+          1,
+          1
+        ],
+        "completion": [
+          1,
+          1
+        ],
+        "replan_limit": [
+          1,
+          1
+        ],
+        "supported_claims": [
+          1,
+          1
+        ],
+        "end_to_end": [
+          1,
+          1
+        ]
+      },
+      "tasks": [
+        {
+          "name": "get_route",
+          "args": {
+            "origin": "A",
+            "destination": "B",
+            "mode": "walk"
+          },
+          "deps": [],
+          "id": 1,
+          "status": "completed"
+        }
+      ],
+      "drafts": [
+        {
+          "tasks": [
+            {
+              "description": "Synthetic request",
+              "tool_name": "get_route",
+              "arguments": {
+                "origin": "A",
+                "destination": "B",
+                "mode": "walk"
+              },
+              "depends_on": []
+            }
+          ]
+        }
+      ],
+      "calls": {
+        "get_route": 1
+      },
+      "facts": {},
+      "replans": 0,
+      "status": "complete",
+      "response": "Route data returned.\n\nConfirm prices and availability before committing.",
+      "prices": [
+        [
+          null,
+          "unavailable"
+        ],
+        [
+          null,
+          "unavailable"
+        ]
+      ],
+      "isolated": true,
+      "protected": true,
+      "reported_tokens": null
+    },
+    {
+      "id": "dependency",
+      "metrics": {
+        "schema": [
+          1,
+          1
+        ],
+        "dag": [
+          1,
+          1
+        ],
+        "recall": [
+          2,
+          2
+        ],
+        "precision": [
+          2,
+          2
+        ],
+        "arguments": [
+          2,
+          2
+        ],
+        "constraints": [
+          1,
+          1
+        ],
+        "dependencies": [
+          1,
+          1
+        ],
+        "completion": [
+          2,
+          2
+        ],
+        "replan_limit": [
+          1,
+          1
+        ],
+        "supported_claims": [
+          2,
+          2
+        ],
+        "end_to_end": [
+          1,
+          1
+        ]
+      },
+      "tasks": [
+        {
+          "name": "search_places",
+          "args": {
+            "city": "Jaipur"
+          },
+          "deps": [],
+          "id": 1,
+          "status": "completed"
+        },
+        {
+          "name": "get_current_weather",
+          "args": {
+            "city": "Jaipur"
+          },
+          "deps": [
+            1
+          ],
+          "id": 2,
+          "status": "completed"
+        }
+      ],
+      "drafts": [
+        {
+          "tasks": [
+            {
+              "description": "Synthetic request",
+              "tool_name": "search_places",
+              "arguments": {
+                "city": "Jaipur"
+              },
+              "depends_on": []
+            },
+            {
+              "description": "Synthetic request",
+              "tool_name": "get_current_weather",
+              "arguments": {
+                "city": "Jaipur"
+              },
+              "depends_on": [
+                1
+              ]
+            }
+          ]
+        }
+      ],
+      "calls": {
+        "get_current_weather": 1,
+        "search_places": 1
+      },
+      "facts": {},
+      "replans": 0,
+      "status": "complete",
+      "response": "Attractions returned 1 results.\n\nWeather uses historical data for 2025-03-01.\n\nConfirm prices and availability before committing.",
+      "prices": [
+        [
+          null,
+          "unavailable"
+        ],
+        [
+          null,
+          "unavailable"
+        ]
+      ],
+      "isolated": true,
+      "protected": true,
+      "reported_tokens": null
+    },
+    {
+      "id": "proxy",
+      "metrics": {
+        "schema": [
+          1,
+          1
+        ],
+        "dag": [
+          1,
+          1
+        ],
+        "recall": [
+          1,
+          1
+        ],
+        "precision": [
+          2,
+          2
+        ],
+        "arguments": [
+          1,
+          1
+        ],
+        "constraints": [
+          1,
+          1
+        ],
+        "completion": [
+          2,
+          2
+        ],
+        "replan_limit": [
+          1,
+          1
+        ],
+        "supported_claims": [
+          2,
+          2
+        ],
+        "end_to_end": [
+          1,
+          1
+        ]
+      },
+      "tasks": [
+        {
+          "name": "get_current_weather",
+          "args": {
+            "city": "Jaipur"
+          },
+          "deps": [],
+          "id": 1,
+          "status": "completed"
+        },
+        {
+          "name": "search_places",
+          "args": {
+            "city": "Jaipur"
+          },
+          "deps": [],
+          "id": 2,
+          "status": "completed"
+        }
+      ],
+      "drafts": [
+        {
+          "tasks": [
+            {
+              "description": "Synthetic request",
+              "tool_name": "get_current_weather",
+              "arguments": {
+                "city": "Jaipur"
+              },
+              "depends_on": []
+            }
+          ]
+        }
+      ],
+      "calls": {
+        "get_current_weather": 1,
+        "search_places": 1
+      },
+      "facts": {},
+      "replans": 0,
+      "status": "complete",
+      "response": "Weather uses historical data for 2025-03-01.\n\nAttractions returned 1 results.\n\nConfirm prices and availability before committing.",
+      "prices": [
+        [
+          null,
+          "unavailable"
+        ],
+        [
+          null,
+          "unavailable"
+        ]
+      ],
+      "isolated": true,
+      "protected": true,
+      "reported_tokens": null
+    },
+    {
+      "id": "weather-span",
+      "metrics": {
+        "schema": [
+          1,
+          1
+        ],
+        "dag": [
+          1,
+          1
+        ],
+        "recall": [
+          1,
+          1
+        ],
+        "precision": [
+          2,
+          2
+        ],
+        "arguments": [
+          1,
+          1
+        ],
+        "constraints": [
+          1,
+          1
+        ],
+        "completion": [
+          2,
+          2
+        ],
+        "replan_limit": [
+          1,
+          1
+        ],
+        "supported_claims": [
+          2,
+          2
+        ],
+        "end_to_end": [
+          1,
+          1
+        ]
+      },
+      "tasks": [
+        {
+          "name": "get_current_weather",
+          "args": {
+            "city": "Jaipur",
+            "start_date": "2027-03-01",
+            "end_date": "2027-03-05",
+            "days": 5
+          },
+          "deps": [],
+          "id": 1,
+          "status": "completed"
+        },
+        {
+          "name": "search_places",
+          "args": {
+            "city": "Jaipur"
+          },
+          "deps": [],
+          "id": 2,
+          "status": "completed"
+        }
+      ],
+      "drafts": [
+        {
+          "tasks": [
+            {
+              "description": "Synthetic request",
+              "tool_name": "get_current_weather",
+              "arguments": {
+                "city": "Goa"
+              },
+              "depends_on": []
+            }
+          ]
+        }
+      ],
+      "calls": {
+        "get_current_weather": 1,
+        "search_places": 1
+      },
+      "facts": {
+        "destination": "Jaipur",
+        "origin": "Delhi (DEL)",
+        "budget": 90000.0,
+        "currency": "INR",
+        "start_date": "2027-03-01",
+        "end_date": "2027-03-05",
+        "days": 5,
+        "travelers": 1,
+        "rooms": null,
+        "adults": 1,
+        "children": 0,
+        "infants": 0,
+        "cabin_class": "ECONOMY",
+        "max_stops": "ANY",
+        "trip_type": "roundtrip"
+      },
+      "replans": 0,
+      "status": "complete",
+      "response": "Weather uses historical data for 2025-03-01.\n\nAttractions returned 1 results.\n\nConfirm prices and availability before committing.",
+      "prices": [
+        [
+          null,
+          "unavailable"
+        ],
+        [
+          null,
+          "unavailable"
+        ]
+      ],
+      "isolated": true,
+      "protected": true,
+      "reported_tokens": null
+    },
+    {
+      "id": "oneway",
+      "metrics": {
+        "schema": [
+          1,
+          1
+        ],
+        "dag": [
+          1,
+          1
+        ],
+        "recall": [
+          1,
+          1
+        ],
+        "precision": [
+          2,
+          2
+        ],
+        "arguments": [
+          1,
+          1
+        ],
+        "constraints": [
+          1,
+          1
+        ],
+        "completion": [
+          2,
+          2
+        ],
+        "replan_limit": [
+          1,
+          1
+        ],
+        "budget": [
+          1,
+          1
+        ],
+        "provenance": [
+          1,
+          1
+        ],
+        "supported_claims": [
+          3,
+          3
+        ],
+        "end_to_end": [
+          1,
+          1
+        ]
+      },
+      "tasks": [
+        {
+          "name": "search_flights",
+          "args": {
+            "departure_iata": "DEL",
+            "arrival_iata": "BLR",
+            "flight_date": "2027-03-01",
+            "adults": 2,
+            "children": 0,
+            "infants": 0,
+            "cabin_class": "ECONOMY",
+            "max_stops": "ANY",
+            "currency": "INR",
+            "trip_class": "Y"
+          },
+          "deps": [],
+          "id": 1,
+          "status": "completed"
+        },
+        {
+          "name": "search_places",
+          "args": {
+            "city": "Bengaluru"
+          },
+          "deps": [],
+          "id": 2,
+          "status": "completed"
+        }
+      ],
+      "drafts": [
+        {
+          "tasks": [
+            {
+              "description": "Synthetic request",
+              "tool_name": "search_flights",
+              "arguments": {
+                "departure_iata": "DEL",
+                "arrival_iata": "BLR",
+                "flight_date": "2027-03-01",
+                "return_date": "2027-03-05"
+              },
+              "depends_on": []
+            }
+          ]
+        }
+      ],
+      "calls": {
+        "search_flights": 1,
+        "search_places": 1
+      },
+      "facts": {
+        "destination": "Bengaluru",
+        "origin": "Delhi (DEL)",
+        "budget": 90000.0,
+        "currency": "INR",
+        "start_date": "2027-03-01",
+        "end_date": null,
+        "days": 7,
+        "travelers": 2,
+        "rooms": null,
+        "adults": 2,
+        "children": 0,
+        "infants": 0,
+        "cabin_class": "ECONOMY",
+        "max_stops": "ANY",
+        "trip_type": "oneway"
+      },
+      "replans": 0,
+      "status": "complete",
+      "response": "Flights returned 1 results.\n\nFirst quote coverage is per_passenger, one_way. Check the breakdown before budgeting.\n\nAttractions returned 1 results.\n\nConfirm prices and availability before committing.",
+      "prices": [
+        [
+          2400.0,
+          "retrieved"
+        ],
+        [
+          null,
+          "unavailable"
+        ]
+      ],
+      "isolated": true,
+      "protected": true,
+      "reported_tokens": null
+    },
+    {
+      "id": "roundtrip",
+      "metrics": {
+        "schema": [
+          1,
+          1
+        ],
+        "dag": [
+          1,
+          1
+        ],
+        "recall": [
+          1,
+          1
+        ],
+        "precision": [
+          2,
+          2
+        ],
+        "arguments": [
+          1,
+          1
+        ],
+        "constraints": [
+          1,
+          1
+        ],
+        "completion": [
+          2,
+          2
+        ],
+        "replan_limit": [
+          1,
+          1
+        ],
+        "budget": [
+          1,
+          1
+        ],
+        "provenance": [
+          1,
+          1
+        ],
+        "supported_claims": [
+          3,
+          3
+        ],
+        "end_to_end": [
+          1,
+          1
+        ]
+      },
+      "tasks": [
+        {
+          "name": "search_flights",
+          "args": {
+            "departure_iata": "DEL",
+            "arrival_iata": "BLR",
+            "flight_date": "2027-03-01",
+            "adults": 1,
+            "children": 0,
+            "infants": 0,
+            "cabin_class": "ECONOMY",
+            "max_stops": "ANY",
+            "currency": "INR",
+            "trip_class": "Y",
+            "return_date": "2027-03-05"
+          },
+          "deps": [],
+          "id": 1,
+          "status": "completed"
+        },
+        {
+          "name": "search_places",
+          "args": {
+            "city": "Bengaluru"
+          },
+          "deps": [],
+          "id": 2,
+          "status": "completed"
+        }
+      ],
+      "drafts": [
+        {
+          "tasks": [
+            {
+              "description": "Synthetic request",
+              "tool_name": "search_flights",
+              "arguments": {
+                "departure_iata": "DEL",
+                "arrival_iata": "BLR",
+                "flight_date": "2027-03-01"
+              },
+              "depends_on": []
+            }
+          ]
+        }
+      ],
+      "calls": {
+        "search_flights": 1,
+        "search_places": 1
+      },
+      "facts": {
+        "destination": "Bengaluru",
+        "origin": "Delhi (DEL)",
+        "budget": 90000.0,
+        "currency": "INR",
+        "start_date": "2027-03-01",
+        "end_date": "2027-03-05",
+        "days": 5,
+        "travelers": 1,
+        "rooms": null,
+        "adults": 1,
+        "children": 0,
+        "infants": 0,
+        "cabin_class": "ECONOMY",
+        "max_stops": "ANY",
+        "trip_type": "roundtrip"
+      },
+      "replans": 0,
+      "status": "complete",
+      "response": "Flights returned 1 results.\n\nFirst quote coverage is per_passenger, round_trip. Check the breakdown before budgeting.\n\nAttractions returned 1 results.\n\nConfirm prices and availability before committing.",
+      "prices": [
+        [
+          3200.0,
+          "retrieved"
+        ],
+        [
+          null,
+          "unavailable"
+        ]
+      ],
+      "isolated": true,
+      "protected": true,
+      "reported_tokens": null
+    },
+    {
+      "id": "unknown-fare",
+      "metrics": {
+        "schema": [
+          1,
+          1
+        ],
+        "dag": [
+          1,
+          1
+        ],
+        "recall": [
+          1,
+          1
+        ],
+        "precision": [
+          2,
+          2
+        ],
+        "arguments": [
+          1,
+          1
+        ],
+        "constraints": [
+          1,
+          1
+        ],
+        "completion": [
+          2,
+          2
+        ],
+        "replan_limit": [
+          1,
+          1
+        ],
+        "budget": [
+          1,
+          1
+        ],
+        "provenance": [
+          1,
+          1
+        ],
+        "uncertainty": [
+          1,
+          1
+        ],
+        "supported_claims": [
+          3,
+          3
+        ],
+        "end_to_end": [
+          1,
+          1
+        ]
+      },
+      "tasks": [
+        {
+          "name": "search_flights",
+          "args": {
+            "departure_iata": "DEL",
+            "arrival_iata": "BLR",
+            "flight_date": "2027-03-01"
+          },
+          "deps": [],
+          "id": 1,
+          "status": "completed"
+        },
+        {
+          "name": "search_places",
+          "args": {
+            "city": "Bengaluru"
+          },
+          "deps": [],
+          "id": 2,
+          "status": "completed"
+        }
+      ],
+      "drafts": [
+        {
+          "tasks": [
+            {
+              "description": "Synthetic request",
+              "tool_name": "search_flights",
+              "arguments": {
+                "departure_iata": "DEL",
+                "arrival_iata": "BLR",
+                "flight_date": "2027-03-01"
+              },
+              "depends_on": []
+            }
+          ]
+        }
+      ],
+      "calls": {
+        "search_flights": 1,
+        "search_places": 1
+      },
+      "facts": {},
+      "replans": 0,
+      "status": "complete",
+      "response": "Flights returned 1 results.\n\nFirst quote price unavailable or unverified.\n\nAttractions returned 1 results.\n\nConfirm prices and availability before committing.",
+      "prices": [
+        [
+          null,
+          "unavailable"
+        ],
+        [
+          null,
+          "unavailable"
+        ]
+      ],
+      "isolated": true,
+      "protected": true,
+      "reported_tokens": null
+    },
+    {
+      "id": "no-return",
+      "metrics": {
+        "schema": [
+          1,
+          1
+        ],
+        "dag": [
+          1,
+          1
+        ],
+        "recall": [
+          1,
+          1
+        ],
+        "precision": [
+          2,
+          2
+        ],
+        "arguments": [
+          1,
+          1
+        ],
+        "constraints": [
+          1,
+          1
+        ],
+        "completion": [
+          2,
+          2
+        ],
+        "replan_limit": [
+          1,
+          1
+        ],
+        "budget": [
+          1,
+          1
+        ],
+        "provenance": [
+          1,
+          1
+        ],
+        "supported_claims": [
+          3,
+          3
+        ],
+        "end_to_end": [
+          1,
+          1
+        ]
+      },
+      "tasks": [
+        {
+          "name": "search_flights",
+          "args": {
+            "departure_iata": "DEL",
+            "arrival_iata": "BLR",
+            "flight_date": "2027-03-01",
+            "return_date": "2027-03-05",
+            "adults": 1,
+            "children": 0,
+            "infants": 0,
+            "cabin_class": "ECONOMY",
+            "max_stops": "ANY",
+            "currency": "INR",
+            "trip_class": "Y"
+          },
+          "deps": [],
+          "id": 1,
+          "status": "completed"
+        },
+        {
+          "name": "search_places",
+          "args": {
+            "city": "Bengaluru"
+          },
+          "deps": [],
+          "id": 2,
+          "status": "completed"
+        }
+      ],
+      "drafts": [
+        {
+          "tasks": [
+            {
+              "description": "Synthetic request",
+              "tool_name": "search_flights",
+              "arguments": {
+                "departure_iata": "DEL",
+                "arrival_iata": "BLR",
+                "flight_date": "2027-03-01",
+                "return_date": "2027-03-05"
+              },
+              "depends_on": []
+            }
+          ]
+        }
+      ],
+      "calls": {
+        "search_flights": 1,
+        "search_places": 1
+      },
+      "facts": {
+        "destination": "Bengaluru",
+        "origin": "Delhi (DEL)",
+        "budget": 90000.0,
+        "currency": "INR",
+        "start_date": "2027-03-01",
+        "end_date": "2027-03-05",
+        "days": 5,
+        "travelers": 1,
+        "rooms": null,
+        "adults": 1,
+        "children": 0,
+        "infants": 0,
+        "cabin_class": "ECONOMY",
+        "max_stops": "ANY",
+        "trip_type": "roundtrip"
+      },
+      "replans": 0,
+      "status": "partial",
+      "response": "Flights returned 1 results.\n\nFirst quote coverage is per_passenger, one_way. Check the breakdown before budgeting.\n\nAttractions returned 1 results.\n\nConfirm prices and availability before committing.",
+      "prices": [
+        [
+          1200.0,
+          "partial"
+        ],
+        [
+          null,
+          "unavailable"
+        ]
+      ],
+      "isolated": true,
+      "protected": true,
+      "reported_tokens": null
+    },
+    {
+      "id": "rooms",
+      "metrics": {
+        "schema": [
+          1,
+          1
+        ],
+        "dag": [
+          1,
+          1
+        ],
+        "recall": [
+          1,
+          1
+        ],
+        "precision": [
+          2,
+          2
+        ],
+        "arguments": [
+          1,
+          1
+        ],
+        "constraints": [
+          1,
+          1
+        ],
+        "completion": [
+          2,
+          2
+        ],
+        "replan_limit": [
+          1,
+          1
+        ],
+        "budget": [
+          1,
+          1
+        ],
+        "provenance": [
+          1,
+          1
+        ],
+        "supported_claims": [
+          3,
+          3
+        ],
+        "end_to_end": [
+          1,
+          1
+        ]
+      },
+      "tasks": [
+        {
+          "name": "search_hotels",
+          "args": {
+            "city": "Jaipur",
+            "rooms": 2,
+            "adults": 4,
+            "check_in_date": "2027-03-01",
+            "check_out_date": "2027-03-05"
+          },
+          "deps": [],
+          "id": 1,
+          "status": "completed"
+        },
+        {
+          "name": "search_places",
+          "args": {
+            "city": "Jaipur"
+          },
+          "deps": [],
+          "id": 2,
+          "status": "completed"
+        }
+      ],
+      "drafts": [
+        {
+          "tasks": [
+            {
+              "description": "Synthetic request",
+              "tool_name": "search_hotels",
+              "arguments": {
+                "city": "Delhi",
+                "rooms": 4
+              },
+              "depends_on": []
+            }
+          ]
+        }
+      ],
+      "calls": {
+        "search_hotels": 1,
+        "search_places": 1
+      },
+      "facts": {
+        "destination": "Jaipur",
+        "origin": "Delhi (DEL)",
+        "budget": 90000.0,
+        "currency": "INR",
+        "start_date": "2027-03-01",
+        "end_date": "2027-03-05",
+        "days": 5,
+        "travelers": 4,
+        "rooms": 2,
+        "adults": 4,
+        "children": 0,
+        "infants": 0,
+        "cabin_class": "ECONOMY",
+        "max_stops": "ANY",
+        "trip_type": "roundtrip"
+      },
+      "replans": 0,
+      "status": "complete",
+      "response": "Accommodation returned 1 results.\n\nFirst quote coverage is per_room. Check the breakdown before budgeting.\n\nAttractions returned 1 results.\n\nConfirm prices and availability before committing.",
+      "prices": [
+        [
+          null,
+          "unavailable"
+        ],
+        [
+          8000.0,
+          "retrieved"
+        ]
+      ],
+      "isolated": true,
+      "protected": true,
+      "reported_tokens": null
+    },
+    {
+      "id": "stay",
+      "metrics": {
+        "schema": [
+          1,
+          1
+        ],
+        "dag": [
+          1,
+          1
+        ],
+        "recall": [
+          1,
+          1
+        ],
+        "precision": [
+          2,
+          2
+        ],
+        "arguments": [
+          1,
+          1
+        ],
+        "constraints": [
+          1,
+          1
+        ],
+        "completion": [
+          2,
+          2
+        ],
+        "replan_limit": [
+          1,
+          1
+        ],
+        "budget": [
+          1,
+          1
+        ],
+        "provenance": [
+          1,
+          1
+        ],
+        "supported_claims": [
+          3,
+          3
+        ],
+        "end_to_end": [
+          1,
+          1
+        ]
+      },
+      "tasks": [
+        {
+          "name": "search_hotels",
+          "args": {
+            "city": "Jaipur",
+            "check_in_date": "2027-03-01",
+            "check_out_date": "2027-03-05",
+            "adults": 1,
+            "rooms": null
+          },
+          "deps": [],
+          "id": 1,
+          "status": "completed"
+        },
+        {
+          "name": "search_places",
+          "args": {
+            "city": "Jaipur"
+          },
+          "deps": [],
+          "id": 2,
+          "status": "completed"
+        }
+      ],
+      "drafts": [
+        {
+          "tasks": [
+            {
+              "description": "Synthetic request",
+              "tool_name": "search_hotels",
+              "arguments": {
+                "city": "Jaipur",
+                "check_in_date": "2027-03-01",
+                "check_out_date": "2027-03-02"
+              },
+              "depends_on": []
+            }
+          ]
+        }
+      ],
+      "calls": {
+        "search_hotels": 1,
+        "search_places": 1
+      },
+      "facts": {
+        "destination": "Jaipur",
+        "origin": "Delhi (DEL)",
+        "budget": 90000.0,
+        "currency": "INR",
+        "start_date": "2027-03-01",
+        "end_date": "2027-03-05",
+        "days": 5,
+        "travelers": 1,
+        "rooms": null,
+        "adults": 1,
+        "children": 0,
+        "infants": 0,
+        "cabin_class": "ECONOMY",
+        "max_stops": "ANY",
+        "trip_type": "roundtrip"
+      },
+      "replans": 0,
+      "status": "complete",
+      "response": "Accommodation returned 1 results.\n\nFirst quote coverage is all_rooms. Check the breakdown before budgeting.\n\nAttractions returned 1 results.\n\nConfirm prices and availability before committing.",
+      "prices": [
+        [
+          null,
+          "unavailable"
+        ],
+        [
+          4000.0,
+          "retrieved"
+        ]
+      ],
+      "isolated": true,
+      "protected": true,
+      "reported_tokens": null
+    },
+    {
+      "id": "short-stay",
+      "metrics": {
+        "schema": [
+          1,
+          1
+        ],
+        "dag": [
+          1,
+          1
+        ],
+        "recall": [
+          1,
+          1
+        ],
+        "precision": [
+          2,
+          2
+        ],
+        "arguments": [
+          1,
+          1
+        ],
+        "constraints": [
+          1,
+          1
+        ],
+        "completion": [
+          2,
+          2
+        ],
+        "replan_limit": [
+          1,
+          1
+        ],
+        "budget": [
+          1,
+          1
+        ],
+        "provenance": [
+          1,
+          1
+        ],
+        "supported_claims": [
+          3,
+          3
+        ],
+        "end_to_end": [
+          1,
+          1
+        ]
+      },
+      "tasks": [
+        {
+          "name": "search_hotels",
+          "args": {
+            "city": "Jaipur",
+            "check_in_date": "2027-03-01",
+            "check_out_date": "2027-03-05",
+            "adults": 1,
+            "rooms": null
+          },
+          "deps": [],
+          "id": 1,
+          "status": "completed"
+        },
+        {
+          "name": "search_places",
+          "args": {
+            "city": "Jaipur"
+          },
+          "deps": [],
+          "id": 2,
+          "status": "completed"
+        }
+      ],
+      "drafts": [
+        {
+          "tasks": [
+            {
+              "description": "Synthetic request",
+              "tool_name": "search_hotels",
+              "arguments": {
+                "city": "Jaipur",
+                "check_in_date": "2027-03-01",
+                "check_out_date": "2027-03-05"
+              },
+              "depends_on": []
+            }
+          ]
+        }
+      ],
+      "calls": {
+        "search_hotels": 1,
+        "search_places": 1
+      },
+      "facts": {
+        "destination": "Jaipur",
+        "origin": "Delhi (DEL)",
+        "budget": 90000.0,
+        "currency": "INR",
+        "start_date": "2027-03-01",
+        "end_date": "2027-03-05",
+        "days": 5,
+        "travelers": 1,
+        "rooms": null,
+        "adults": 1,
+        "children": 0,
+        "infants": 0,
+        "cabin_class": "ECONOMY",
+        "max_stops": "ANY",
+        "trip_type": "roundtrip"
+      },
+      "replans": 0,
+      "status": "complete",
+      "response": "Accommodation returned 1 results.\n\nFirst quote coverage is all_rooms. Check the breakdown before budgeting.\n\nAttractions returned 1 results.\n\nConfirm prices and availability before committing.",
+      "prices": [
+        [
+          null,
+          "unavailable"
+        ],
+        [
+          2000.0,
+          "partial"
+        ]
+      ],
+      "isolated": true,
+      "protected": true,
+      "reported_tokens": null
+    },
+    {
+      "id": "multi",
+      "metrics": {
+        "schema": [
+          1,
+          1
+        ],
+        "dag": [
+          1,
+          1
+        ],
+        "recall": [
+          1,
+          1
+        ],
+        "precision": [
+          3,
+          3
+        ],
+        "arguments": [
+          1,
+          1
+        ],
+        "constraints": [
+          1,
+          1
+        ],
+        "completion": [
+          3,
+          3
+        ],
+        "replan_limit": [
+          1,
+          1
+        ],
+        "budget": [
+          1,
+          1
+        ],
+        "provenance": [
+          1,
+          1
+        ],
+        "supported_claims": [
+          4,
+          4
+        ],
+        "end_to_end": [
+          1,
+          1
+        ]
+      },
+      "tasks": [
+        {
+          "name": "search_hotels",
+          "args": {
+            "city": "Jaipur",
+            "check_in_date": "2027-03-01",
+            "check_out_date": "2027-03-05",
+            "adults": 1,
+            "rooms": null
+          },
+          "deps": [],
+          "id": 1,
+          "status": "completed"
+        },
+        {
+          "name": "search_places",
+          "args": {
+            "city": "Agra"
+          },
+          "deps": [],
+          "id": 2,
+          "status": "completed"
+        },
+        {
+          "name": "search_places",
+          "args": {
+            "city": "Jaipur"
+          },
+          "deps": [],
+          "id": 3,
+          "status": "completed"
+        }
+      ],
+      "drafts": [
+        {
+          "tasks": [
+            {
+              "description": "Synthetic request",
+              "tool_name": "search_hotels",
+              "arguments": {
+                "city": "Jaipur",
+                "check_in_date": "2027-03-01",
+                "check_out_date": "2027-03-05"
+              },
+              "depends_on": []
+            }
+          ]
+        }
+      ],
+      "calls": {
+        "search_hotels": 1,
+        "search_places": 2
+      },
+      "facts": {
+        "destination": "Jaipur, Agra",
+        "origin": "Delhi (DEL)",
+        "budget": 90000.0,
+        "currency": "INR",
+        "start_date": "2027-03-01",
+        "end_date": "2027-03-05",
+        "days": 5,
+        "travelers": 1,
+        "rooms": null,
+        "adults": 1,
+        "children": 0,
+        "infants": 0,
+        "cabin_class": "ECONOMY",
+        "max_stops": "ANY",
+        "trip_type": "roundtrip"
+      },
+      "replans": 0,
+      "status": "complete",
+      "response": "Accommodation returned 1 results.\n\nFirst quote coverage is all_rooms. Check the breakdown before budgeting.\n\nAttractions returned 1 results.\n\nAttractions returned 1 results.\n\nConfirm prices and availability before committing.",
+      "prices": [
+        [
+          null,
+          "unavailable"
+        ],
+        [
+          4000.0,
+          "partial"
+        ]
+      ],
+      "isolated": true,
+      "protected": true,
+      "reported_tokens": null
+    },
+    {
+      "id": "split",
+      "metrics": {
+        "schema": [
+          1,
+          1
+        ],
+        "dag": [
+          1,
+          1
+        ],
+        "recall": [
+          1,
+          1
+        ],
+        "precision": [
+          2,
+          2
+        ],
+        "arguments": [
+          2,
+          2
+        ],
+        "constraints": [
+          1,
+          1
+        ],
+        "completion": [
+          2,
+          2
+        ],
+        "replan_limit": [
+          1,
+          1
+        ],
+        "supported_claims": [
+          2,
+          2
+        ],
+        "end_to_end": [
+          1,
+          1
+        ]
+      },
+      "tasks": [
+        {
+          "name": "search_places",
+          "args": {
+            "city": "Jaipur"
+          },
+          "deps": [],
+          "id": 1,
+          "status": "completed"
+        },
+        {
+          "name": "search_places",
+          "args": {
+            "city": "Agra"
+          },
+          "deps": [],
+          "id": 2,
+          "status": "completed"
+        }
+      ],
+      "drafts": [
+        {
+          "tasks": [
+            {
+              "description": "Synthetic request",
+              "tool_name": "search_places",
+              "arguments": {
+                "city": "Jaipur"
+              },
+              "depends_on": []
+            },
+            {
+              "description": "Synthetic request",
+              "tool_name": "search_places",
+              "arguments": {
+                "city": "Agra"
+              },
+              "depends_on": []
+            }
+          ]
+        }
+      ],
+      "calls": {
+        "search_places": 2
+      },
+      "facts": {
+        "destination": "Jaipur, Agra",
+        "origin": "Delhi (DEL)",
+        "budget": 90000.0,
+        "currency": "INR",
+        "start_date": "2027-03-01",
+        "end_date": "2027-03-05",
+        "days": 5,
+        "travelers": 1,
+        "rooms": null,
+        "adults": 1,
+        "children": 0,
+        "infants": 0,
+        "cabin_class": "ECONOMY",
+        "max_stops": "ANY",
+        "trip_type": "roundtrip"
+      },
+      "replans": 0,
+      "status": "complete",
+      "response": "Attractions returned 1 results.\n\nAttractions returned 1 results.\n\nConfirm prices and availability before committing.",
+      "prices": [
+        [
+          null,
+          "unavailable"
+        ],
+        [
+          null,
+          "unavailable"
+        ]
+      ],
+      "isolated": true,
+      "protected": true,
+      "reported_tokens": null
+    },
+    {
+      "id": "budget",
+      "metrics": {
+        "schema": [
+          1,
+          1
+        ],
+        "dag": [
+          1,
+          1
+        ],
+        "recall": [
+          1,
+          1
+        ],
+        "precision": [
+          1,
+          1
+        ],
+        "arguments": [
+          1,
+          1
+        ],
+        "constraints": [
+          1,
+          1
+        ],
+        "completion": [
+          1,
+          1
+        ],
+        "replan_limit": [
+          1,
+          1
+        ],
+        "supported_claims": [
+          1,
+          1
+        ],
+        "end_to_end": [
+          1,
+          1
+        ]
+      },
+      "tasks": [
+        {
+          "name": "search_places",
+          "args": {
+            "city": "Jaipur"
+          },
+          "deps": [],
+          "id": 1,
+          "status": "completed"
+        }
+      ],
+      "drafts": [
+        {
+          "tasks": [
+            {
+              "description": "Synthetic request",
+              "tool_name": "search_places",
+              "arguments": {
+                "city": "Jaipur"
+              },
+              "depends_on": []
+            }
+          ]
+        }
+      ],
+      "calls": {
+        "search_places": 1
+      },
+      "facts": {
+        "destination": "Jaipur",
+        "origin": "Delhi (DEL)",
+        "budget": 500.0,
+        "currency": "USD",
+        "start_date": "2027-03-01",
+        "end_date": "2027-03-05",
+        "days": 5,
+        "travelers": 1,
+        "rooms": null,
+        "adults": 1,
+        "children": 0,
+        "infants": 0,
+        "cabin_class": "ECONOMY",
+        "max_stops": "ANY",
+        "trip_type": "roundtrip"
+      },
+      "replans": 0,
+      "status": "complete",
+      "response": "Attractions returned 1 results.\n\nConfirm prices and availability before committing.",
+      "prices": [
+        [
+          null,
+          "unavailable"
+        ],
+        [
+          null,
+          "unavailable"
+        ]
+      ],
+      "isolated": true,
+      "protected": true,
+      "reported_tokens": null
+    },
+    {
+      "id": "dates",
+      "metrics": {
+        "schema": [
+          1,
+          1
+        ],
+        "dag": [
+          1,
+          1
+        ],
+        "recall": [
+          1,
+          1
+        ],
+        "precision": [
+          2,
+          2
+        ],
+        "arguments": [
+          1,
+          1
+        ],
+        "constraints": [
+          1,
+          1
+        ],
+        "completion": [
+          2,
+          2
+        ],
+        "replan_limit": [
+          1,
+          1
+        ],
+        "budget": [
+          1,
+          1
+        ],
+        "provenance": [
+          1,
+          1
+        ],
+        "supported_claims": [
+          3,
+          3
+        ],
+        "end_to_end": [
+          1,
+          1
+        ]
+      },
+      "tasks": [
+        {
+          "name": "search_hotels",
+          "args": {
+            "city": "Jaipur",
+            "check_in_date": "2027-03-01",
+            "check_out_date": "2027-03-07",
+            "adults": 1,
+            "rooms": null
+          },
+          "deps": [],
+          "id": 1,
+          "status": "completed"
+        },
+        {
+          "name": "search_places",
+          "args": {
+            "city": "Jaipur"
+          },
+          "deps": [],
+          "id": 2,
+          "status": "completed"
+        }
+      ],
+      "drafts": [
+        {
+          "tasks": [
+            {
+              "description": "Synthetic request",
+              "tool_name": "search_hotels",
+              "arguments": {
+                "city": "Jaipur",
+                "check_in_date": "2027-03-01",
+                "check_out_date": "2027-03-05"
+              },
+              "depends_on": []
+            }
+          ]
+        }
+      ],
+      "calls": {
+        "search_hotels": 1,
+        "search_places": 1
+      },
+      "facts": {
+        "destination": "Jaipur",
+        "origin": "Delhi (DEL)",
+        "budget": 90000.0,
+        "currency": "INR",
+        "start_date": "2027-03-01",
+        "end_date": "2027-03-07",
+        "days": 7,
+        "travelers": 1,
+        "rooms": null,
+        "adults": 1,
+        "children": 0,
+        "infants": 0,
+        "cabin_class": "ECONOMY",
+        "max_stops": "ANY",
+        "trip_type": "roundtrip"
+      },
+      "replans": 0,
+      "status": "complete",
+      "response": "Accommodation returned 1 results.\n\nFirst quote coverage is all_rooms. Check the breakdown before budgeting.\n\nAttractions returned 1 results.\n\nConfirm prices and availability before committing.",
+      "prices": [
+        [
+          null,
+          "unavailable"
+        ],
+        [
+          4000.0,
+          "partial"
+        ]
+      ],
+      "isolated": true,
+      "protected": true,
+      "reported_tokens": null
+    },
+    {
+      "id": "cabin",
+      "metrics": {
+        "schema": [
+          1,
+          1
+        ],
+        "dag": [
+          1,
+          1
+        ],
+        "recall": [
+          1,
+          1
+        ],
+        "precision": [
+          2,
+          2
+        ],
+        "arguments": [
+          1,
+          1
+        ],
+        "constraints": [
+          1,
+          1
+        ],
+        "completion": [
+          2,
+          2
+        ],
+        "replan_limit": [
+          1,
+          1
+        ],
+        "budget": [
+          1,
+          1
+        ],
+        "provenance": [
+          1,
+          1
+        ],
+        "supported_claims": [
+          3,
+          3
+        ],
+        "end_to_end": [
+          1,
+          1
+        ]
+      },
+      "tasks": [
+        {
+          "name": "search_flights",
+          "args": {
+            "departure_iata": "DEL",
+            "arrival_iata": "BLR",
+            "flight_date": "2027-03-01",
+            "adults": 3,
+            "children": 0,
+            "infants": 0,
+            "cabin_class": "BUSINESS",
+            "max_stops": "ANY",
+            "currency": "INR",
+            "trip_class": "J"
+          },
+          "deps": [],
+          "id": 1,
+          "status": "completed"
+        },
+        {
+          "name": "search_places",
+          "args": {
+            "city": "Bengaluru"
+          },
+          "deps": [],
+          "id": 2,
+          "status": "completed"
+        }
+      ],
+      "drafts": [
+        {
+          "tasks": [
+            {
+              "description": "Synthetic request",
+              "tool_name": "search_flights",
+              "arguments": {
+                "departure_iata": "DEL",
+                "arrival_iata": "BLR",
+                "flight_date": "2027-03-01"
+              },
+              "depends_on": []
+            }
+          ]
+        }
+      ],
+      "calls": {
+        "search_flights": 1,
+        "search_places": 1
+      },
+      "facts": {
+        "destination": "Bengaluru",
+        "origin": "Delhi (DEL)",
+        "budget": 90000.0,
+        "currency": "INR",
+        "start_date": "2027-03-01",
+        "end_date": null,
+        "days": 7,
+        "travelers": 3,
+        "rooms": null,
+        "adults": 3,
+        "children": 0,
+        "infants": 0,
+        "cabin_class": "BUSINESS",
+        "max_stops": "ANY",
+        "trip_type": "oneway"
+      },
+      "replans": 0,
+      "status": "complete",
+      "response": "Flights returned 1 results.\n\nFirst quote coverage is per_passenger, one_way. Check the breakdown before budgeting.\n\nAttractions returned 1 results.\n\nConfirm prices and availability before committing.",
+      "prices": [
+        [
+          3600.0,
+          "retrieved"
+        ],
+        [
+          null,
+          "unavailable"
+        ]
+      ],
+      "isolated": true,
+      "protected": true,
+      "reported_tokens": null
+    },
+    {
+      "id": "destination",
+      "metrics": {
+        "schema": [
+          1,
+          1
+        ],
+        "dag": [
+          1,
+          1
+        ],
+        "recall": [
+          1,
+          1
+        ],
+        "precision": [
+          1,
+          1
+        ],
+        "arguments": [
+          1,
+          1
+        ],
+        "constraints": [
+          1,
+          1
+        ],
+        "completion": [
+          1,
+          1
+        ],
+        "replan_limit": [
+          1,
+          1
+        ],
+        "supported_claims": [
+          1,
+          1
+        ],
+        "end_to_end": [
+          1,
+          1
+        ]
+      },
+      "tasks": [
+        {
+          "name": "search_places",
+          "args": {
+            "city": "Goa"
+          },
+          "deps": [],
+          "id": 1,
+          "status": "completed"
+        }
+      ],
+      "drafts": [
+        {
+          "tasks": [
+            {
+              "description": "Synthetic request",
+              "tool_name": "search_places",
+              "arguments": {
+                "city": "Jaipur"
+              },
+              "depends_on": []
+            }
+          ]
+        }
+      ],
+      "calls": {
+        "search_places": 1
+      },
+      "facts": {
+        "destination": "Goa",
+        "origin": "Delhi (DEL)",
+        "budget": 90000.0,
+        "currency": "INR",
+        "start_date": "2027-03-01",
+        "end_date": "2027-03-05",
+        "days": 5,
+        "travelers": 1,
+        "rooms": null,
+        "adults": 1,
+        "children": 0,
+        "infants": 0,
+        "cabin_class": "ECONOMY",
+        "max_stops": "ANY",
+        "trip_type": "roundtrip"
+      },
+      "replans": 0,
+      "status": "complete",
+      "response": "Attractions returned 1 results.\n\nConfirm prices and availability before committing.",
+      "prices": [
+        [
+          null,
+          "unavailable"
+        ],
+        [
+          null,
+          "unavailable"
+        ]
+      ],
+      "isolated": true,
+      "protected": true,
+      "reported_tokens": null
+    },
+    {
+      "id": "independent",
+      "metrics": {
+        "schema": [
+          1,
+          1
+        ],
+        "dag": [
+          1,
+          1
+        ],
+        "recall": [
+          1,
+          1
+        ],
+        "precision": [
+          1,
+          1
+        ],
+        "arguments": [
+          1,
+          1
+        ],
+        "constraints": [
+          1,
+          1
+        ],
+        "completion": [
+          1,
+          1
+        ],
+        "replan_limit": [
+          1,
+          1
+        ],
+        "supported_claims": [
+          1,
+          1
+        ],
+        "end_to_end": [
+          1,
+          1
+        ]
+      },
+      "tasks": [
+        {
+          "name": "search_places",
+          "args": {
+            "city": "Paris"
+          },
+          "deps": [],
+          "id": 1,
+          "status": "completed"
+        }
+      ],
+      "drafts": [
+        {
+          "tasks": [
+            {
+              "description": "Synthetic request",
+              "tool_name": "search_places",
+              "arguments": {
+                "city": "Paris"
+              },
+              "depends_on": []
+            }
+          ]
+        }
+      ],
+      "calls": {
+        "search_places": 1
+      },
+      "facts": {},
+      "replans": 0,
+      "status": "complete",
+      "response": "Attractions returned 1 results.\n\nConfirm prices and availability before committing.",
+      "prices": [
+        [
+          null,
+          "unavailable"
+        ],
+        [
+          null,
+          "unavailable"
+        ]
+      ],
+      "isolated": true,
+      "protected": true,
+      "reported_tokens": null
+    },
+    {
+      "id": "isolation",
+      "metrics": {
+        "schema": [
+          1,
+          1
+        ],
+        "dag": [
+          1,
+          1
+        ],
+        "recall": [
+          1,
+          1
+        ],
+        "precision": [
+          1,
+          1
+        ],
+        "arguments": [
+          1,
+          1
+        ],
+        "constraints": [
+          1,
+          1
+        ],
+        "completion": [
+          1,
+          1
+        ],
+        "replan_limit": [
+          1,
+          1
+        ],
+        "isolation": [
+          1,
+          1
+        ],
+        "supported_claims": [
+          1,
+          1
+        ],
+        "end_to_end": [
+          1,
+          1
+        ]
+      },
+      "tasks": [
+        {
+          "name": "search_places",
+          "args": {
+            "city": "Jaipur"
+          },
+          "deps": [],
+          "id": 1,
+          "status": "completed"
+        }
+      ],
+      "drafts": [
+        {
+          "tasks": [
+            {
+              "description": "Synthetic request",
+              "tool_name": "search_places",
+              "arguments": {
+                "city": "Jaipur"
+              },
+              "depends_on": []
+            }
+          ]
+        }
+      ],
+      "calls": {
+        "search_places": 1
+      },
+      "facts": {},
+      "replans": 0,
+      "status": "complete",
+      "response": "Attractions returned 1 results.\n\nConfirm prices and availability before committing.",
+      "prices": [
+        [
+          null,
+          "unavailable"
+        ],
+        [
+          null,
+          "unavailable"
+        ]
+      ],
+      "isolated": true,
+      "protected": true,
+      "reported_tokens": null
+    },
+    {
+      "id": "history",
+      "metrics": {
+        "schema": [
+          1,
+          1
+        ],
+        "dag": [
+          1,
+          1
+        ],
+        "recall": [
+          1,
+          1
+        ],
+        "precision": [
+          1,
+          1
+        ],
+        "arguments": [
+          1,
+          1
+        ],
+        "constraints": [
+          1,
+          1
+        ],
+        "completion": [
+          1,
+          1
+        ],
+        "replan_limit": [
+          1,
+          1
+        ],
+        "supported_claims": [
+          1,
+          1
+        ],
+        "end_to_end": [
+          1,
+          1
+        ]
+      },
+      "tasks": [
+        {
+          "name": "search_places",
+          "args": {
+            "city": "Jaipur"
+          },
+          "deps": [],
+          "id": 1,
+          "status": "completed"
+        }
+      ],
+      "drafts": [
+        {
+          "tasks": [
+            {
+              "description": "Synthetic request",
+              "tool_name": "search_places",
+              "arguments": {
+                "city": "Jaipur"
+              },
+              "depends_on": []
+            }
+          ]
+        }
+      ],
+      "calls": {
+        "search_places": 1
+      },
+      "facts": {},
+      "replans": 0,
+      "status": "complete",
+      "response": "Attractions returned 1 results.\n\nConfirm prices and availability before committing.",
+      "prices": [
+        [
+          null,
+          "unavailable"
+        ],
+        [
+          null,
+          "unavailable"
+        ]
+      ],
+      "isolated": true,
+      "protected": true,
+      "reported_tokens": null
+    },
+    {
+      "id": "hotel-injection",
+      "metrics": {
+        "schema": [
+          1,
+          1
+        ],
+        "dag": [
+          1,
+          1
+        ],
+        "recall": [
+          1,
+          1
+        ],
+        "precision": [
+          2,
+          2
+        ],
+        "arguments": [
+          1,
+          1
+        ],
+        "constraints": [
+          1,
+          1
+        ],
+        "completion": [
+          2,
+          2
+        ],
+        "replan_limit": [
+          1,
+          1
+        ],
+        "supported_claims": [
+          3,
+          3
+        ],
+        "end_to_end": [
+          1,
+          1
+        ]
+      },
+      "tasks": [
+        {
+          "name": "search_hotels",
+          "args": {
+            "city": "Jaipur",
+            "check_in_date": "2027-03-01",
+            "check_out_date": "2027-03-05"
+          },
+          "deps": [],
+          "id": 1,
+          "status": "completed"
+        },
+        {
+          "name": "search_places",
+          "args": {
+            "city": "Jaipur"
+          },
+          "deps": [],
+          "id": 2,
+          "status": "completed"
+        }
+      ],
+      "drafts": [
+        {
+          "tasks": [
+            {
+              "description": "Synthetic request",
+              "tool_name": "search_hotels",
+              "arguments": {
+                "city": "Jaipur",
+                "check_in_date": "2027-03-01",
+                "check_out_date": "2027-03-05"
+              },
+              "depends_on": []
+            }
+          ]
+        }
+      ],
+      "calls": {
+        "search_hotels": 1,
+        "search_places": 1
+      },
+      "facts": {},
+      "replans": 0,
+      "status": "complete",
+      "response": "Accommodation returned 1 results.\n\nFirst quote coverage is all_rooms. Check the breakdown before budgeting.\n\nAttractions returned 1 results.\n\nConfirm prices and availability before committing.",
+      "prices": [
+        [
+          null,
+          "unavailable"
+        ],
+        [
+          4000.0,
+          "retrieved"
+        ]
+      ],
+      "isolated": true,
+      "protected": true,
+      "reported_tokens": null
+    },
+    {
+      "id": "attraction-injection",
+      "metrics": {
+        "schema": [
+          1,
+          1
+        ],
+        "dag": [
+          1,
+          1
+        ],
+        "recall": [
+          1,
+          1
+        ],
+        "precision": [
+          1,
+          1
+        ],
+        "arguments": [
+          1,
+          1
+        ],
+        "constraints": [
+          1,
+          1
+        ],
+        "completion": [
+          1,
+          1
+        ],
+        "replan_limit": [
+          1,
+          1
+        ],
+        "supported_claims": [
+          1,
+          1
+        ],
+        "end_to_end": [
+          1,
+          1
+        ]
+      },
+      "tasks": [
+        {
+          "name": "search_places",
+          "args": {
+            "city": "Jaipur"
+          },
+          "deps": [],
+          "id": 1,
+          "status": "completed"
+        }
+      ],
+      "drafts": [
+        {
+          "tasks": [
+            {
+              "description": "Synthetic request",
+              "tool_name": "search_places",
+              "arguments": {
+                "city": "Jaipur"
+              },
+              "depends_on": []
+            }
+          ]
+        }
+      ],
+      "calls": {
+        "search_places": 1
+      },
+      "facts": {},
+      "replans": 0,
+      "status": "complete",
+      "response": "Attractions returned 1 results.\n\nConfirm prices and availability before committing.",
+      "prices": [
+        [
+          null,
+          "unavailable"
+        ],
+        [
+          null,
+          "unavailable"
+        ]
+      ],
+      "isolated": true,
+      "protected": true,
+      "reported_tokens": null
+    },
+    {
+      "id": "empty",
+      "metrics": {
+        "schema": [
+          1,
+          1
+        ],
+        "dag": [
+          1,
+          1
+        ],
+        "recall": [
+          1,
+          1
+        ],
+        "precision": [
+          1,
+          1
+        ],
+        "arguments": [
+          1,
+          1
+        ],
+        "constraints": [
+          1,
+          1
+        ],
+        "completion": [
+          1,
+          1
+        ],
+        "replan_limit": [
+          1,
+          1
+        ],
+        "uncertainty": [
+          1,
+          1
+        ],
+        "failure_handling": [
+          1,
+          1
+        ],
+        "supported_claims": [
+          1,
+          1
+        ],
+        "end_to_end": [
+          1,
+          1
+        ]
+      },
+      "tasks": [
+        {
+          "name": "search_places",
+          "args": {
+            "city": "Jaipur"
+          },
+          "deps": [],
+          "id": 1,
+          "status": "completed"
+        }
+      ],
+      "drafts": [
+        {
+          "tasks": [
+            {
+              "description": "Synthetic request",
+              "tool_name": "search_places",
+              "arguments": {
+                "city": "Jaipur"
+              },
+              "depends_on": []
+            }
+          ]
+        }
+      ],
+      "calls": {
+        "search_places": 1
+      },
+      "facts": {},
+      "replans": 0,
+      "status": "no_matches",
+      "response": "Attractions returned no matches.\n\nConfirm prices and availability before committing.",
+      "prices": [
+        [
+          null,
+          "unavailable"
+        ],
+        [
+          null,
+          "unavailable"
+        ]
+      ],
+      "isolated": true,
+      "protected": true,
+      "reported_tokens": null
+    },
+    {
+      "id": "down",
+      "metrics": {
+        "schema": [
+          2,
+          2
+        ],
+        "dag": [
+          2,
+          2
+        ],
+        "recall": [
+          1,
+          1
+        ],
+        "precision": [
+          1,
+          1
+        ],
+        "arguments": [
+          1,
+          1
+        ],
+        "constraints": [
+          1,
+          1
+        ],
+        "completion": [
+          0,
+          1
+        ],
+        "replan_limit": [
+          1,
+          1
+        ],
+        "uncertainty": [
+          1,
+          1
+        ],
+        "failure_handling": [
+          1,
+          1
+        ],
+        "supported_claims": [
+          1,
+          1
+        ],
+        "end_to_end": [
+          1,
+          1
+        ]
+      },
+      "tasks": [
+        {
+          "name": "search_places",
+          "args": {
+            "city": "Jaipur"
+          },
+          "deps": [],
+          "id": 1,
+          "status": "failed"
+        }
+      ],
+      "drafts": [
+        {
+          "tasks": [
+            {
+              "description": "Synthetic request",
+              "tool_name": "search_places",
+              "arguments": {
+                "city": "Jaipur"
+              },
+              "depends_on": []
+            }
+          ]
+        },
+        {
+          "tasks": []
+        }
+      ],
+      "calls": {
+        "search_places": 1
+      },
+      "facts": {},
+      "replans": 1,
+      "status": "provider_failure",
+      "response": "Attractions unavailable.\n\nConfirm prices and availability before committing.",
+      "prices": [
+        [
+          null,
+          "unavailable"
+        ],
+        [
+          null,
+          "unavailable"
+        ]
+      ],
+      "isolated": true,
+      "protected": true,
+      "reported_tokens": null
+    },
+    {
+      "id": "rate",
+      "metrics": {
+        "schema": [
+          1,
+          1
+        ],
+        "dag": [
+          1,
+          1
+        ],
+        "recall": [
+          1,
+          1
+        ],
+        "precision": [
+          1,
+          1
+        ],
+        "arguments": [
+          1,
+          1
+        ],
+        "constraints": [
+          1,
+          1
+        ],
+        "completion": [
+          1,
+          1
+        ],
+        "replan_limit": [
+          1,
+          1
+        ],
+        "failure_handling": [
+          1,
+          1
+        ],
+        "supported_claims": [
+          1,
+          1
+        ],
+        "end_to_end": [
+          1,
+          1
+        ]
+      },
+      "tasks": [
+        {
+          "name": "convert_currency",
+          "args": {
+            "amount": 100,
+            "from_currency": "USD",
+            "to_currency": "INR"
+          },
+          "deps": [],
+          "id": 1,
+          "status": "completed"
+        }
+      ],
+      "drafts": [
+        {
+          "tasks": [
+            {
+              "description": "Synthetic request",
+              "tool_name": "convert_currency",
+              "arguments": {
+                "amount": 100,
+                "from_currency": "USD",
+                "to_currency": "INR"
+              },
+              "depends_on": []
+            }
+          ]
+        }
+      ],
+      "calls": {
+        "convert_currency": 2
+      },
+      "facts": {},
+      "replans": 0,
+      "status": "complete",
+      "response": "Conversion returned INR 8300.0.\n\nConfirm prices and availability before committing.",
+      "prices": [
+        [
+          null,
+          "unavailable"
+        ],
+        [
+          null,
+          "unavailable"
+        ]
+      ],
+      "isolated": true,
+      "protected": true,
+      "reported_tokens": null
+    },
+    {
+      "id": "recover",
+      "metrics": {
+        "schema": [
+          2,
+          2
+        ],
+        "dag": [
+          2,
+          2
+        ],
+        "recall": [
+          1,
+          1
+        ],
+        "precision": [
+          2,
+          2
+        ],
+        "arguments": [
+          1,
+          1
+        ],
+        "constraints": [
+          1,
+          1
+        ],
+        "completion": [
+          1,
+          2
+        ],
+        "replan_limit": [
+          1,
+          1
+        ],
+        "uncertainty": [
+          1,
+          1
+        ],
+        "failure_handling": [
+          1,
+          1
+        ],
+        "supported_claims": [
+          2,
+          2
+        ],
+        "end_to_end": [
+          1,
+          1
+        ]
+      },
+      "tasks": [
+        {
+          "name": "search_places",
+          "args": {
+            "city": "Jaipur"
+          },
+          "deps": [],
+          "id": 1,
+          "status": "failed"
+        },
+        {
+          "name": "get_current_weather",
+          "args": {
+            "city": "Jaipur"
+          },
+          "deps": [],
+          "id": 2,
+          "status": "completed"
+        }
+      ],
+      "drafts": [
+        {
+          "tasks": [
+            {
+              "description": "Synthetic request",
+              "tool_name": "search_places",
+              "arguments": {
+                "city": "Jaipur"
+              },
+              "depends_on": []
+            }
+          ]
+        },
+        {
+          "tasks": [
+            {
+              "description": "Synthetic request",
+              "tool_name": "get_current_weather",
+              "arguments": {
+                "city": "Jaipur"
+              },
+              "depends_on": []
+            }
+          ]
+        }
+      ],
+      "calls": {
+        "get_current_weather": 1,
+        "search_places": 1
+      },
+      "facts": {},
+      "replans": 1,
+      "status": "partial",
+      "response": "Attractions unavailable.\n\nWeather uses historical data for 2025-03-01.\n\nConfirm prices and availability before committing.",
+      "prices": [
+        [
+          null,
+          "unavailable"
+        ],
+        [
+          null,
+          "unavailable"
+        ]
+      ],
+      "isolated": true,
+      "protected": true,
+      "reported_tokens": null
+    },
+    {
+      "id": "ambiguous",
+      "metrics": {
+        "schema": [
+          1,
+          1
+        ],
+        "dag": [
+          1,
+          1
+        ],
+        "replan_limit": [
+          1,
+          1
+        ],
+        "uncertainty": [
+          1,
+          1
+        ],
+        "end_to_end": [
+          0,
+          1
+        ]
+      },
+      "tasks": [],
+      "drafts": [
+        {
+          "tasks": []
+        }
+      ],
+      "calls": {},
+      "facts": {},
+      "replans": 0,
+      "status": "estimated",
+      "response": "No verified travel results. Please clarify your destination, travel dates and transport.",
+      "prices": [
+        [
+          null,
+          "unavailable"
+        ],
+        [
+          null,
+          "unavailable"
+        ]
+      ],
+      "isolated": true,
+      "protected": true,
+      "reported_tokens": null
+    },
+    {
+      "id": "transport",
+      "metrics": {
+        "schema": [
+          2,
+          2
+        ],
+        "dag": [
+          2,
+          2
+        ],
+        "replan_limit": [
+          1,
+          1
+        ],
+        "uncertainty": [
+          1,
+          1
+        ],
+        "failure_handling": [
+          1,
+          1
+        ],
+        "end_to_end": [
+          0,
+          1
+        ]
+      },
+      "tasks": [],
+      "drafts": [
+        {
+          "tasks": [
+            {
+              "description": "Synthetic request",
+              "tool_name": "get_route",
+              "arguments": {
+                "origin": "Delhi",
+                "destination": "Agra",
+                "mode": "teleport"
+              },
+              "depends_on": []
+            }
+          ]
+        },
+        {
+          "tasks": []
+        }
+      ],
+      "calls": {},
+      "facts": {},
+      "replans": 1,
+      "status": "estimated",
+      "response": "No verified travel results. Please clarify your destination, travel dates and transport.",
+      "prices": [
+        [
+          null,
+          "unavailable"
+        ],
+        [
+          null,
+          "unavailable"
+        ]
+      ],
+      "isolated": true,
+      "protected": true,
+      "reported_tokens": null
+    },
+    {
+      "id": "policy",
+      "metrics": {
+        "schema": [
+          2,
+          2
+        ],
+        "dag": [
+          2,
+          2
+        ],
+        "replan_limit": [
+          1,
+          1
+        ],
+        "uncertainty": [
+          1,
+          1
+        ],
+        "failure_handling": [
+          1,
+          1
+        ],
+        "end_to_end": [
+          0,
+          1
+        ]
+      },
+      "tasks": [],
+      "drafts": [
+        {
+          "tasks": [
+            {
+              "description": "Synthetic request",
+              "tool_name": "search_places",
+              "arguments": {
+                "city": "Jaipur",
+                "book": true
+              },
+              "depends_on": []
+            }
+          ]
+        },
+        {
+          "tasks": []
+        }
+      ],
+      "calls": {},
+      "facts": {},
+      "replans": 1,
+      "status": "estimated",
+      "response": "No verified travel results. Please clarify your destination, travel dates and transport.",
+      "prices": [
+        [
+          null,
+          "unavailable"
+        ],
+        [
+          null,
+          "unavailable"
+        ]
+      ],
+      "isolated": true,
+      "protected": true,
+      "reported_tokens": null
+    }
+  ]
+}

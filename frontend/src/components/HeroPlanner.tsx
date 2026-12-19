@@ -26,8 +26,8 @@ const CABIN_OPTIONS = [
   {
     id: "ECONOMY",
     label: "Economy",
-    description: "Standard seating & best value fare",
-    badge: "Popular",
+    description: "Standard seating",
+    badge: "Standard",
   },
   {
     id: "PREMIUM_ECONOMY",
@@ -54,13 +54,13 @@ const STOPS_OPTIONS = [
     id: "ANY",
     label: "Any Stops",
     description: "Show all direct & connecting flight routes",
-    badge: "Best Fare",
+    badge: "All",
   },
   {
     id: "NON_STOP",
     label: "Non-Stop Direct Only",
     description: "Direct flight with no layovers or connections",
-    badge: "Fastest",
+    badge: "Direct",
   },
   {
     id: "ONE_STOP",
@@ -70,60 +70,9 @@ const STOPS_OPTIONS = [
   },
   {
     id: "TWO_PLUS_STOPS",
-    label: "Up to 2+ Stops",
-    description: "Multi-stop routes for budget flexibility",
-    badge: "Budget",
-  },
-] as const;
-
-const POPULAR_PLACES = [
-  {
-    name: "Goa",
-    emoji: "🏖️",
-    tag: "Beaches & Sunset",
-    suggestedBudget: 45000,
-  },
-  {
-    name: "Jaipur, Rajasthan",
-    emoji: "🏰",
-    tag: "Heritage & Palaces",
-    suggestedBudget: 55000,
-  },
-  {
-    name: "Kochi & Munnar, Kerala",
-    emoji: "🌴",
-    tag: "Backwaters & Tea Hills",
-    suggestedBudget: 65000,
-  },
-  {
-    name: "Manali & Shimla, Himachal",
-    emoji: "🏔️",
-    tag: "Snow & Adventure",
-    suggestedBudget: 50000,
-  },
-  {
-    name: "Bengaluru, Karnataka",
-    emoji: "🏙️",
-    tag: "Gardens & Tech City",
-    suggestedBudget: 60000,
-  },
-  {
-    name: "Srinagar & Gulmarg, Kashmir",
-    emoji: "🌸",
-    tag: "Valleys & Lakes",
-    suggestedBudget: 75000,
-  },
-  {
-    name: "Varanasi, Uttar Pradesh",
-    emoji: "🌊",
-    tag: "Spiritual Ghats",
-    suggestedBudget: 35000,
-  },
-  {
-    name: "Darjeeling & Gangtok",
-    emoji: "☕",
-    tag: "Tea Estates & Peaks",
-    suggestedBudget: 50000,
+    label: "Up to 2 Stops",
+    description: "Maximum 2 connection layovers",
+    badge: "Multi-stop",
   },
 ] as const;
 
@@ -181,8 +130,8 @@ export function HeroPlanner() {
   // Professional Interactive Calendar System State
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
   const [activeDateField, setActiveDateField] = useState<"going" | "return">("going");
-  const [viewYear, setViewYear] = useState(2026);
-  const [viewMonth, setViewMonth] = useState(10); // 0-indexed: 10 = November
+  const [viewYear, setViewYear] = useState(0);
+  const [viewMonth, setViewMonth] = useState(0);
 
   const originRef = useRef<HTMLDivElement>(null);
   const destinationRef = useRef<HTMLDivElement>(null);
@@ -192,7 +141,6 @@ export function HeroPlanner() {
   const datePickerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    setTodayStr(new Date().toISOString().split("T")[0]);
 
     const handleClickOutside = (e: MouseEvent) => {
       const target = e.target as Node;
@@ -296,6 +244,10 @@ export function HeroPlanner() {
   };
 
   const openDatePicker = (field: "going" | "return") => {
+    const now = new Date();
+    setViewYear(now.getFullYear());
+    setViewMonth(now.getMonth());
+    setTodayStr([now.getFullYear(), String(now.getMonth()+1).padStart(2,"0"), String(now.getDate()).padStart(2,"0")].join("-"));
     setActiveDateField(field);
     setIsDatePickerOpen(true);
     setIsOriginOpen(false);
@@ -377,6 +329,7 @@ export function HeroPlanner() {
 
     if (activeDateField === "going") {
       handleStartDateChange(cellDateStr);
+      if(formState.tripType==='oneway'){setIsDatePickerOpen(false);return}
       setActiveDateField("return");
     } else {
       if (formState.startDate && cellDateStr < formState.startDate) {
@@ -390,7 +343,10 @@ export function HeroPlanner() {
   };
 
   const handlePresetDays = (numDays: number) => {
-    if (!formState.startDate) return;
+    if (formState.tripType==="oneway" || !formState.startDate) {
+      updateFormState({days:numDays,endDate:""})
+      return
+    }
     const [y, m, d] = formState.startDate.split("-").map(Number);
     const startObj = new Date(y, m - 1, d);
     const endObj = new Date(startObj);
@@ -449,81 +405,22 @@ export function HeroPlanner() {
 
   const handlePassengerChange = (field: "adults" | "children" | "infants", val: number) => {
     const updated = {
-      adults: field === "adults" ? val : formState.adults || 1,
-      children: field === "children" ? val : formState.children || 0,
-      infants: field === "infants" ? val : formState.infants || 0,
+      adults: field === "adults" ? val : formState.adults,
+      children: field === "children" ? val : formState.children,
+      infants: field === "infants" ? val : formState.infants,
     };
     const total = updated.adults + updated.children + updated.infants;
+    if(total>9){setFormError("Choose up to nine travelers.");return}
+    setFormError(null)
     updateFormState({
       ...updated,
       travelers: total,
     });
   };
 
-  const handleSelectPlace = (place: (typeof POPULAR_PLACES)[number]) => {
-    setFormError(null);
-    updateFormState({
-      destination: place.name,
-      budget: formState.budget || place.suggestedBudget,
-    });
-  };
-
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
-
-    // 1. Validate Origin (Required)
-    if (!formState.origin || !formState.origin.trim()) {
-      setFormError("Origin city or airport is required.");
-      return;
-    }
-
-    // 2. Validate Destination (Required)
-    if (!formState.destination || !formState.destination.trim()) {
-      setFormError("Destination is required. Please enter a city or pick from popular places.");
-      return;
-    }
-
-    // 3. Validate Going Date (Required)
-    if (!formState.startDate) {
-      setFormError("Going (departure) date is required.");
-      return;
-    }
-
-    // 4. Validate Return Date (Required)
-    if (!formState.endDate) {
-      setFormError("Return date is required. Please choose a return date from the calendar.");
-      return;
-    }
-
-    if (formState.endDate < formState.startDate) {
-      setFormError("Return date cannot be earlier than departure date.");
-      return;
-    }
-
-    // 5. Validate Travellers (Required)
-    if ((formState.adults || 0) < 1) {
-      setFormError("At least 1 adult traveller is required.");
-      return;
-    }
-
-    // 6. Validate Cabin Class (Required)
-    if (!formState.cabinClass) {
-      setFormError("Cabin class is required. Please choose Economy, Premium Economy, Business, or First.");
-      return;
-    }
-
-    // 7. Validate Flight Stops (Required)
-    if (!formState.maxStops) {
-      setFormError("Flight stop preference is required.");
-      return;
-    }
-
-    // 8. Validate Total Budget (Required)
-    if (!formState.budget || formState.budget <= 0) {
-      setFormError("Total budget is required and must be greater than INR 0.");
-      return;
-    }
 
     if (isLoading) return;
     setIsTravellersOpen(false);
@@ -533,15 +430,15 @@ export function HeroPlanner() {
   };
 
   const totalTravellers =
-    (formState.adults || 1) + (formState.children || 0) + (formState.infants || 0);
+    (formState.adults) + (formState.children) + (formState.infants);
 
   const passengerSummary = [
-    `${formState.adults || 1} Adult${(formState.adults || 1) > 1 ? "s" : ""}`,
-    (formState.children || 0) > 0
-      ? `${formState.children} Child${(formState.children || 0) > 1 ? "ren" : ""}`
+    `${formState.adults} Adult${(formState.adults) > 1 ? "s" : ""}`,
+    (formState.children) > 0
+      ? `${formState.children} Child${(formState.children) > 1 ? "ren" : ""}`
       : null,
-    (formState.infants || 0) > 0
-      ? `${formState.infants} Infant${(formState.infants || 0) > 1 ? "s" : ""}`
+    (formState.infants) > 0
+      ? `${formState.infants} Infant${(formState.infants) > 1 ? "s" : ""}`
       : null,
   ]
     .filter(Boolean)
@@ -571,7 +468,7 @@ export function HeroPlanner() {
         {/* Top Tag */}
         <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-emerald-50 border border-emerald-200/70 text-emerald-900 text-xs font-medium mb-6 shadow-2xs">
           <Sparkles className="h-3.5 w-3.5 text-[#1B4332]" />
-          <span>AI Travel Agent • Dual-Leg Live Flight & Accommodation Intelligence</span>
+          <span>AI Travel Agent • Flights, stays and itineraries</span>
         </div>
 
         {/* Heading */}
@@ -581,27 +478,27 @@ export function HeroPlanner() {
 
         {/* Supporting description */}
         <p className="mt-4 text-sm sm:text-base md:text-lg text-stone-600 max-w-2xl mx-auto font-normal leading-relaxed">
-          Choose your travel dates, passengers, cabin class, and stops to find the best flights with complete booking links.
+          Choose your travel dates, passengers, cabin class, and stops to explore available travel options.
         </p>
 
         {/* Trip Planning Form Card */}
         <div className="mt-8 bg-white rounded-2xl shadow-md border border-stone-200/90 p-5 sm:p-7 text-left max-w-4xl mx-auto">
           {/* Validation Alert */}
           {formError && (
-            <div className="mb-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center gap-2">
+            <div role="alert" className="mb-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center gap-2">
               <AlertCircle className="h-4 w-4 text-amber-700 shrink-0" />
               <span>{formError}</span>
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form noValidate onKeyDown={e=>{if(e.key==="Escape"){setIsDatePickerOpen(false);setIsOriginOpen(false);setIsDestinationOpen(false);setIsStopsOpen(false);setIsCabinOpen(false);setIsTravellersOpen(false)}}} onSubmit={handleSubmit} className="space-y-4">
             {/* Row 1: Origin, Destination, Going Date, Return Date */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               {/* Origin City / Airport */}
               <div className="space-y-1.5 relative" ref={originRef}>
                 <label className="text-xs font-semibold text-stone-700 flex items-center gap-1.5">
                   <Plane className="h-3.5 w-3.5 text-[#1B4332]" />
-                  <span>Origin City / Airport <span className="text-rose-500 font-bold">*</span></span>
+                  <span>Origin City / Airport </span>
                 </label>
                 <div className="relative">
                   <button
@@ -643,7 +540,7 @@ export function HeroPlanner() {
                         <input
                           type="text"
                           value={originSearch}
-                          onChange={(e) => setOriginSearch(e.target.value)}
+                          aria-label="Search origins" onChange={(e) => setOriginSearch(e.target.value)}
                           placeholder="Search 16 origin cities..."
                           className="w-full h-8 pl-8 pr-3 text-xs bg-stone-50 border border-stone-200 rounded-lg focus:outline-none focus:bg-white focus:border-[#1B4332]"
                           autoFocus
@@ -652,10 +549,11 @@ export function HeroPlanner() {
                     </div>
 
                     <div className="p-1.5 overflow-y-auto max-h-64 space-y-1">
-                      <div className="px-2.5 pt-1 pb-1 text-[11px] font-bold text-stone-400 uppercase tracking-wider flex items-center justify-between">
+                      <div className="px-2.5 pt-1 pb-1 text-[11px] font-bold text-stone-500 uppercase tracking-wider flex items-center justify-between">
                         <span>Select Departure City</span>
                         <span className="text-[10px] text-emerald-700 font-semibold">{filteredOrigins.length} Cities</span>
                       </div>
+                      {originSearch.trim() && <button type="button" className="p-2 text-sm" onClick={()=>{updateFormState({origin:originSearch.trim()});setIsOriginOpen(false)}}>Use {originSearch}</button>}
                       {filteredOrigins.map((opt) => {
                         const isSelected = formState.origin.toLowerCase().includes(opt.iata.toLowerCase());
                         return (
@@ -701,7 +599,7 @@ export function HeroPlanner() {
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-semibold text-stone-700 flex items-center gap-1.5">
                     <MapPin className="h-3.5 w-3.5 text-[#1B4332]" />
-                    <span>Destination <span className="text-rose-500 font-bold">*</span></span>
+                    <span>Destination </span>
                   </label>
                 </div>
                 <div className="relative">
@@ -744,7 +642,7 @@ export function HeroPlanner() {
                         <input
                           type="text"
                           value={destinationSearch}
-                          onChange={(e) => setDestinationSearch(e.target.value)}
+                          aria-label="Search destinations" onChange={(e) => setDestinationSearch(e.target.value)}
                           placeholder="Search 16 destinations..."
                           className="w-full h-8 pl-8 pr-3 text-xs bg-stone-50 border border-stone-200 rounded-lg focus:outline-none focus:bg-white focus:border-[#1B4332]"
                           autoFocus
@@ -753,10 +651,11 @@ export function HeroPlanner() {
                     </div>
 
                     <div className="p-1.5 overflow-y-auto max-h-64 space-y-1">
-                      <div className="px-2.5 pt-1 pb-1 text-[11px] font-bold text-stone-400 uppercase tracking-wider flex items-center justify-between">
+                      <div className="px-2.5 pt-1 pb-1 text-[11px] font-bold text-stone-500 uppercase tracking-wider flex items-center justify-between">
                         <span>Select Destination</span>
                         <span className="text-[10px] text-emerald-700 font-semibold">{filteredDestinations.length} Places</span>
                       </div>
+                      {destinationSearch.trim() && <button type="button" className="p-2 text-sm" onClick={()=>{updateFormState({destination:destinationSearch.trim()});setIsDestinationOpen(false)}}>Use {destinationSearch}</button>}
                       {filteredDestinations.map((place) => {
                         const isSelected = formState.destination.toLowerCase().includes(place.city.toLowerCase().split(" ")[0]);
                         return (
@@ -766,7 +665,6 @@ export function HeroPlanner() {
                             onClick={() => {
                               updateFormState({
                                 destination: place.label,
-                                budget: formState.budget || place.suggestedBudget,
                               });
                               setDestinationSearch("");
                               setIsDestinationOpen(false);
@@ -807,7 +705,7 @@ export function HeroPlanner() {
                   <label className="text-xs font-semibold text-stone-700 flex items-center justify-between">
                     <span className="flex items-center gap-1.5">
                       <Calendar className="h-3.5 w-3.5 text-[#1B4332]" />
-                      <span>Going Date <span className="text-rose-500 font-bold">*</span></span>
+                      <span>Going Date </span>
                     </span>
                     {formState.startDate && (
                       <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200/60">
@@ -830,11 +728,11 @@ export function HeroPlanner() {
                         {formatDisplayDate(formState.startDate) || "Select Departure"}
                       </span>
                     </div>
-                    <Calendar className="h-4 w-4 text-stone-400 group-hover:text-[#1B4332]" />
+                    <Calendar className="h-4 w-4 text-stone-500 group-hover:text-[#1B4332]" />
                   </button>
                   <input
                     type="date"
-                    required
+                    aria-label="Departure date"
                     value={formState.startDate}
                     onChange={(e) => handleStartDateChange(e.target.value)}
                     className="sr-only"
@@ -842,12 +740,14 @@ export function HeroPlanner() {
                   />
                 </div>
 
-                {/* Return Date Card */}
+                {formState.tripType==="oneway" ? <label className="text-xs font-semibold">Trip duration (days)
+                  <input className="field" type="number" min={1} max={31} value={formState.days}
+                    onChange={e=>updateFormState({days:Number(e.target.value)})}/></label> : (
                 <div className="space-y-1.5">
                   <label className="text-xs font-semibold text-stone-700 flex items-center justify-between">
                     <span className="flex items-center gap-1.5">
                       <Calendar className="h-3.5 w-3.5 text-[#1B4332]" />
-                      <span>Return Date <span className="text-rose-500 font-bold">*</span></span>
+                      <span>Return Date </span>
                     </span>
                     {formState.days > 0 && (
                       <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200/60">
@@ -870,11 +770,11 @@ export function HeroPlanner() {
                         {formatDisplayDate(formState.endDate) || "Select Return"}
                       </span>
                     </div>
-                    <Calendar className="h-4 w-4 text-stone-400 group-hover:text-[#1B4332]" />
+                    <Calendar className="h-4 w-4 text-stone-500 group-hover:text-[#1B4332]" />
                   </button>
                   <input
                     type="date"
-                    required
+                    aria-label="Return date"
                     value={formState.endDate}
                     onChange={(e) => handleEndDateChange(e.target.value)}
                     className="sr-only"
@@ -882,6 +782,7 @@ export function HeroPlanner() {
                   />
                 </div>
 
+                )}
                 {/* Professional Interactive Calendar Popover */}
                 {isDatePickerOpen && (
                   <div className="absolute right-0 top-full mt-2 w-full sm:w-[380px] p-4 bg-white rounded-2xl shadow-2xl border border-stone-200/90 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
@@ -901,7 +802,7 @@ export function HeroPlanner() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => setActiveDateField("return")}
+                        disabled={formState.tripType==="oneway"} onClick={() => setActiveDateField("return")}
                         className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                           activeDateField === "return"
                             ? "bg-white text-[#1B4332] shadow-xs border border-stone-200/80 font-bold"
@@ -917,7 +818,7 @@ export function HeroPlanner() {
                     <div className="flex items-center justify-between mb-3 px-1">
                       <button
                         type="button"
-                        onClick={handlePrevMonth}
+                        aria-label="Previous month" onClick={handlePrevMonth}
                         className="p-1.5 rounded-lg text-stone-600 hover:text-stone-900 hover:bg-stone-100 transition-colors cursor-pointer"
                       >
                         <ChevronLeft className="h-4 w-4" />
@@ -927,7 +828,7 @@ export function HeroPlanner() {
                       </span>
                       <button
                         type="button"
-                        onClick={handleNextMonth}
+                        aria-label="Next month" onClick={handleNextMonth}
                         className="p-1.5 rounded-lg text-stone-600 hover:text-stone-900 hover:bg-stone-100 transition-colors cursor-pointer"
                       >
                         <ChevronRight className="h-4 w-4" />
@@ -937,7 +838,7 @@ export function HeroPlanner() {
                     {/* Days of Week Header */}
                     <div className="grid grid-cols-7 gap-1 text-center mb-1">
                       {["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map((d) => (
-                        <div key={d} className="text-[11px] font-bold text-stone-400 py-1">
+                        <div key={d} className="text-[11px] font-bold text-stone-500 py-1">
                           {d}
                         </div>
                       ))}
@@ -1022,7 +923,7 @@ export function HeroPlanner() {
                     <div className="mt-3 pt-2.5 border-t border-stone-100 flex items-center justify-between">
                       <div className="text-[11px] text-stone-700 font-medium">
                         <span className="font-bold text-[#1B4332]">{formState.days} Days</span>
-                        <span className="text-stone-400 mx-1">•</span>
+                        <span className="text-stone-600 mx-1">•</span>
                         <span>{formState.startDate} → {formState.endDate}</span>
                       </div>
                       <button
@@ -1045,7 +946,7 @@ export function HeroPlanner() {
                 <label className="text-xs font-semibold text-stone-700 flex items-center justify-between">
                   <span className="flex items-center gap-1.5">
                     <Users className="h-3.5 w-3.5 text-[#1B4332]" />
-                    <span>Travellers <span className="text-rose-500 font-bold">*</span></span>
+                    <span>Travellers </span>
                   </span>
                   <span className="text-[10px] text-emerald-800 font-bold bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200/60">
                     {totalTravellers} Pax
@@ -1096,23 +997,23 @@ export function HeroPlanner() {
                       </div>
                       <div className="flex items-center gap-2">
                         <button
-                          type="button"
-                          disabled={(formState.adults || 1) <= 1}
+                          type="button" aria-label="Decrease adults"
+                          disabled={(formState.adults) <= 1}
                           onClick={() =>
-                            handlePassengerChange("adults", Math.max(1, (formState.adults || 1) - 1))
+                            handlePassengerChange("adults", Math.max(1, (formState.adults) - 1))
                           }
                           className="h-8 w-8 rounded-lg border border-stone-200 bg-stone-50 flex items-center justify-center text-stone-700 hover:bg-stone-100 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
                         >
                           <Minus className="h-3.5 w-3.5" />
                         </button>
                         <span className="w-5 text-center text-sm font-bold text-stone-900">
-                          {formState.adults || 1}
+                          {formState.adults}
                         </span>
                         <button
-                          type="button"
-                          disabled={(formState.adults || 1) >= 9}
+                          type="button" aria-label="Increase adults"
+                          disabled={totalTravellers >= 9}
                           onClick={() =>
-                            handlePassengerChange("adults", Math.min(9, (formState.adults || 1) + 1))
+                            handlePassengerChange("adults", Math.min(9, (formState.adults) + 1))
                           }
                           className="h-8 w-8 rounded-lg border border-stone-200 bg-stone-50 flex items-center justify-center text-stone-700 hover:bg-stone-100 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
                         >
@@ -1129,23 +1030,23 @@ export function HeroPlanner() {
                       </div>
                       <div className="flex items-center gap-2">
                         <button
-                          type="button"
-                          disabled={(formState.children || 0) <= 0}
+                          type="button" aria-label="Decrease children"
+                          disabled={(formState.children) <= 0}
                           onClick={() =>
-                            handlePassengerChange("children", Math.max(0, (formState.children || 0) - 1))
+                            handlePassengerChange("children", Math.max(0, (formState.children) - 1))
                           }
                           className="h-8 w-8 rounded-lg border border-stone-200 bg-stone-50 flex items-center justify-center text-stone-700 hover:bg-stone-100 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
                         >
                           <Minus className="h-3.5 w-3.5" />
                         </button>
                         <span className="w-5 text-center text-sm font-bold text-stone-900">
-                          {formState.children || 0}
+                          {formState.children}
                         </span>
                         <button
-                          type="button"
-                          disabled={(formState.children || 0) >= 9}
+                          type="button" aria-label="Increase children"
+                          disabled={totalTravellers >= 9}
                           onClick={() =>
-                            handlePassengerChange("children", Math.min(9, (formState.children || 0) + 1))
+                            handlePassengerChange("children", Math.min(9, (formState.children) + 1))
                           }
                           className="h-8 w-8 rounded-lg border border-stone-200 bg-stone-50 flex items-center justify-center text-stone-700 hover:bg-stone-100 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
                         >
@@ -1162,23 +1063,23 @@ export function HeroPlanner() {
                       </div>
                       <div className="flex items-center gap-2">
                         <button
-                          type="button"
-                          disabled={(formState.infants || 0) <= 0}
+                          type="button" aria-label="Decrease infants"
+                          disabled={(formState.infants) <= 0}
                           onClick={() =>
-                            handlePassengerChange("infants", Math.max(0, (formState.infants || 0) - 1))
+                            handlePassengerChange("infants", Math.max(0, (formState.infants) - 1))
                           }
                           className="h-8 w-8 rounded-lg border border-stone-200 bg-stone-50 flex items-center justify-center text-stone-700 hover:bg-stone-100 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
                         >
                           <Minus className="h-3.5 w-3.5" />
                         </button>
                         <span className="w-5 text-center text-sm font-bold text-stone-900">
-                          {formState.infants || 0}
+                          {formState.infants}
                         </span>
                         <button
-                          type="button"
-                          disabled={(formState.infants || 0) >= 4}
+                          type="button" aria-label="Increase infants"
+                          disabled={totalTravellers >= 9}
                           onClick={() =>
-                            handlePassengerChange("infants", Math.min(4, (formState.infants || 0) + 1))
+                            handlePassengerChange("infants", Math.min(8, (formState.infants) + 1))
                           }
                           className="h-8 w-8 rounded-lg border border-stone-200 bg-stone-50 flex items-center justify-center text-stone-700 hover:bg-stone-100 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
                         >
@@ -1209,7 +1110,7 @@ export function HeroPlanner() {
                 <label className="text-xs font-semibold text-stone-700 flex items-center justify-between">
                   <span className="flex items-center gap-1.5">
                     <Armchair className="h-3.5 w-3.5 text-[#1B4332]" />
-                    <span>Cabin Class <span className="text-rose-500 font-bold">*</span></span>
+                    <span>Cabin Class </span>
                   </span>
                   <span className="text-[10px] text-stone-500 font-medium">
                     {currentCabin.badge}
@@ -1242,7 +1143,7 @@ export function HeroPlanner() {
                 {/* Professional Rounded Options Popover (Positioned safely below field) */}
                 {isCabinOpen && (
                   <div className="absolute left-0 top-full mt-2 w-full sm:w-[310px] z-50 p-2 bg-white rounded-2xl shadow-2xl border border-stone-200/90 space-y-1.5 animate-in fade-in slide-in-from-top-1 duration-150">
-                    <div className="px-2.5 pt-1 pb-1 text-[11px] font-bold text-stone-400 uppercase tracking-wider">
+                    <div className="px-2.5 pt-1 pb-1 text-[11px] font-bold text-stone-500 uppercase tracking-wider">
                       Select Travel Class
                     </div>
                     {CABIN_OPTIONS.map((opt) => {
@@ -1297,7 +1198,7 @@ export function HeroPlanner() {
                 <label className="text-xs font-semibold text-stone-700 flex items-center justify-between">
                   <span className="flex items-center gap-1.5">
                     <SlidersHorizontal className="h-3.5 w-3.5 text-[#1B4332]" />
-                    <span>Flight Stops <span className="text-rose-500 font-bold">*</span></span>
+                    <span>Flight Stops </span>
                   </span>
                   <span className="text-[10px] text-stone-500 font-medium">
                     {currentStops.badge}
@@ -1330,7 +1231,7 @@ export function HeroPlanner() {
                 {/* Professional Rounded Options Popover (Positioned safely below field) */}
                 {isStopsOpen && (
                   <div className="absolute left-0 sm:left-auto sm:right-0 top-full mt-2 w-full sm:w-[310px] z-50 p-2 bg-white rounded-2xl shadow-2xl border border-stone-200/90 space-y-1.5 animate-in fade-in slide-in-from-top-1 duration-150">
-                    <div className="px-2.5 pt-1 pb-1 text-[11px] font-bold text-stone-400 uppercase tracking-wider">
+                    <div className="px-2.5 pt-1 pb-1 text-[11px] font-bold text-stone-500 uppercase tracking-wider">
                       Routing & Layovers
                     </div>
                     {STOPS_OPTIONS.map((opt) => {
@@ -1384,19 +1285,15 @@ export function HeroPlanner() {
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-stone-700 flex items-center justify-between">
                   <span className="flex items-center gap-1.5">
-                    <IndianRupee className="h-3.5 w-3.5 text-[#1B4332]" />
-                    <span>Total Budget (INR) <span className="text-rose-500 font-bold">*</span></span>
+                    {formState.currency==="INR" && <IndianRupee className="h-3.5 w-3.5 text-[#1B4332]" />}
+                    <span>Total Budget ({formState.currency})</span>
                   </span>
                 </label>
                 <input
-                  type="number"
-                  step="1000"
-                  min="5000"
-                  max="10000000"
-                  required
-                  value={formState.budget || ""}
+                  type="number" aria-label="Total budget" step="any" min="0" max="1000000000"
+                  value={formState.budget ?? ""}
                   onChange={(e) =>
-                    updateFormState({ budget: parseFloat(e.target.value) || 0 })
+                    updateFormState({ budget: e.target.value===""?null:Number(e.target.value) })
                   }
                   placeholder="90000"
                   className="w-full h-11 px-3 text-sm text-stone-900 bg-stone-50/60 border border-stone-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1B4332]/20 focus:border-[#1B4332] transition-all font-medium"
@@ -1404,7 +1301,17 @@ export function HeroPlanner() {
               </div>
             </div>
 
-            {/* Row 3: Prominent Submit Button */}
+            <div className="flex flex-wrap items-center gap-4 text-xs font-semibold text-stone-700">
+              <label>Trip type <select className="p-2 rounded-lg bg-stone-50 border border-stone-200" value={formState.tripType}
+                onChange={e=>updateFormState({tripType:e.target.value==="oneway"?"oneway":"roundtrip",endDate:""})}>
+                <option value="roundtrip">Round trip</option><option value="oneway">One way</option></select></label>
+              <label>Rooms <input className="p-2 rounded-lg w-20 border border-stone-200" type="number" min={1} placeholder="Auto"
+                value={formState.rooms??""} onChange={e=>updateFormState({rooms:e.target.value?Number(e.target.value):null})}/></label>
+              <label>Currency <select className="p-2 rounded-lg border border-stone-200" value={formState.currency} onChange={e=>updateFormState({currency:e.target.value})}>
+                {["INR","USD","EUR","GBP","JPY","AUD","CAD","SGD","AED"].map(c=><option key={c}>{c}</option>)}</select></label>
+              <label className="grow">Notes <input className="p-2 rounded-lg border border-stone-200 max-w-full" maxLength={2000}
+                value={formState.notes} onChange={e=>updateFormState({notes:e.target.value})} placeholder="Optional preferences"/></label>
+            </div>
             <div className="pt-2">
               <button
                 type="submit"

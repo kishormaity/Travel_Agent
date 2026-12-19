@@ -1,3 +1,5 @@
+from app.core.provider_limits import check_response
+from app.core import operations as ops
 import math
 import httpx
 from loguru import logger
@@ -114,23 +116,15 @@ class MapsService:
 
         try:
 
-            with httpx.Client(timeout=20.0) as client:
+            with httpx.Client(timeout=ops.remaining(20.0)) as client:
 
+                ops.travel_attempt("geoapify")
                 response = client.get(
                     self.BASE_URL,
                     params=params,
                 )
 
-                if response.status_code != 200:
-                    try:
-                        err_body = response.json()
-                        err_msg = err_body.get("message")
-                        if err_msg:
-                            raise Exception(f"Geoapify API error message: {err_msg}")
-                    except Exception as e:
-                        if "Geoapify API error message" in str(e):
-                            raise e
-
+                check_response(response)
                 response.raise_for_status()
 
                 data = response.json()
@@ -157,7 +151,9 @@ class MapsService:
             distance_km = round(distance / 1000, 2)
 
             # Check if road distance is implausible compared to straight-line distance
-            if distance_km > 3000.0 and straight_line_km < 1000.0:
+            if (not math.isfinite(distance) or not math.isfinite(time) or time < 0 or distance < 0
+                    or distance_km + 1 < 0.95 * straight_line_km
+                    or (distance_km > 3000.0 and straight_line_km < 1000.0)):
                 logger.warning(
                     f"Implausible route geometry detected between '{origin}' and '{destination}': "
                     f"road distance {distance_km} km vs straight-line {straight_line_km:.1f} km."
@@ -210,12 +206,7 @@ class MapsService:
                 "instructions": instructions,
             }
 
-        except Exception as error:
-            logger.warning(f"Geoapify Routing API gracefully handled error for {origin} -> {destination}: {error}")
-            return {
-                "status": "no_route_found",
-                "origin": origin,
-                "destination": destination,
-                "mode": mode,
-                "message": f"No direct driving route found between '{origin}' and '{destination}'. Recommend checking flight or train options."
-            }
+        except httpx.HTTPStatusError as error:
+            raise RuntimeError(f"Routing failed (HTTP {error.response.status_code})") from error
+        except httpx.RequestError as error:
+            raise RuntimeError("Unable to connect to routing API") from error

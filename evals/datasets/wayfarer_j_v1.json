@@ -1,0 +1,186 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "flight_only",
+      "input": "Flights only from Delhi to Goa",
+      "tools": [
+        [
+          "search_flights",
+          {
+            "departure_iata": "DEL",
+            "arrival_iata": "GOI",
+            "flight_date": "2027-03-01"
+          }
+        ],
+        [
+          "search_places",
+          {
+            "city": "Goa"
+          }
+        ]
+      ],
+      "expected": [
+        "search_flights"
+      ]
+    },
+    {
+      "id": "currency_only",
+      "input": "Convert USD to INR",
+      "tools": [
+        [
+          "convert_currency",
+          {
+            "amount": 1,
+            "from_currency": "USD",
+            "to_currency": "INR"
+          }
+        ]
+      ],
+      "expected": [
+        "convert_currency"
+      ]
+    },
+    {
+      "id": "hotel_only",
+      "input": "Hotels in Goa",
+      "tools": [
+        [
+          "search_hotels",
+          {
+            "city": "Goa"
+          }
+        ]
+      ],
+      "expected": [
+        "search_hotels"
+      ]
+    },
+    {
+      "id": "single_city",
+      "cities": [
+        "Goa"
+      ]
+    },
+    {
+      "id": "multi_city",
+      "cities": [
+        "Goa",
+        "Jaipur"
+      ]
+    },
+    {
+      "id": "directed_rank",
+      "ceiling": 1000,
+      "expected": [
+        "Near",
+        "Far"
+      ]
+    },
+    {
+      "id": "cost_tradeoff",
+      "ceiling": 820,
+      "expected": [
+        "Far"
+      ]
+    },
+    {
+      "id": "capacity"
+    },
+    {
+      "id": "late_arrival",
+      "arrival": "2027-03-01",
+      "expected": 1460
+    },
+    {
+      "id": "overnight",
+      "arrival": "2027-03-02",
+      "expected": 1440
+    },
+    {
+      "id": "closed",
+      "fields": {
+        "closed": true
+      },
+      "expected": "unavailable"
+    },
+    {
+      "id": "unknown_hours"
+    },
+    {
+      "id": "slot",
+      "fields": {
+        "slot": "09:05"
+      },
+      "expected": "slot conflict"
+    },
+    {
+      "id": "asymmetric"
+    },
+    {
+      "id": "missing_route"
+    },
+    {
+      "id": "no_ticket",
+      "fields": {
+        "ticket_available": false
+      },
+      "expected": "unavailable"
+    },
+    {
+      "id": "missing_window"
+    },
+    {
+      "id": "multi_room"
+    },
+    {
+      "id": "mixed_currency"
+    },
+    {
+      "id": "partial_budget"
+    },
+    {
+      "id": "over_budget",
+      "ceiling": 700,
+      "expected": []
+    },
+    {
+      "id": "stable_tie"
+    },
+    {
+      "id": "timeout"
+    },
+    {
+      "id": "quota"
+    },
+    {
+      "id": "stale"
+    },
+    {
+      "id": "repair"
+    },
+    {
+      "id": "dependencies",
+      "cities": [
+        "Goa"
+      ]
+    },
+    {
+      "id": "injection"
+    },
+    {
+      "id": "isolation"
+    },
+    {
+      "id": "transaction",
+      "denied": [
+        "prepare_flight_booking",
+        "maqami_post_rates_prebook",
+        "cancel_booking",
+        "create_hotel_booking",
+        "scan_passport",
+        "payment"
+      ]
+    }
+  ]
+}

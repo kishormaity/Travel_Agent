@@ -43,12 +43,16 @@ class TravelPreferences(BaseModel):
 
 class TripConstraints(BaseModel):
     max_budget: float | None = None
-    currency: str = "INR"
+    currency: str | None = None
     max_layovers: int | None = None
     latest_arrival: str | None = None
     earliest_departure: str | None = None
 
 class PlannerContext(BaseModel):
+    qualified_destinations: list[str] = Field(default_factory=list)
+    requirements: dict = Field(default_factory=dict)
+    source: str = "missing"
+    extraction: str = "missing"
     destination: str | None = None
     preferences: TravelPreferences = Field(default_factory=TravelPreferences)
     constraints: TripConstraints = Field(default_factory=TripConstraints)
@@ -137,7 +141,7 @@ def merge_tasks(existing: dict[int, Task], updates: dict[int, Task]) -> dict[int
         if task_id in merged:
             # Merging in updates without losing attributes that might be omitted
             merged[task_id] = merged[task_id].model_copy(
-                update=update_task.model_dump(exclude_unset=True)
+                update={key: getattr(update_task, key) for key in update_task.model_fields_set}
             )
         else:
             merged[task_id] = update_task
@@ -148,16 +152,14 @@ def merge_plans(existing: ExecutionPlan, new_updates: ExecutionPlan) -> Executio
         return new_updates
     if new_updates is None:
         return existing
-        
-    merged_tasks = merge_tasks(existing.tasks, new_updates.tasks)
-    return existing.model_copy(update={
-        "tasks": merged_tasks,
-        "version": new_updates.version if new_updates.version is not None else existing.version,
-        "parent_version": new_updates.parent_version if new_updates.parent_version is not None else existing.parent_version,
-        "planning_rationale": new_updates.planning_rationale if new_updates.planning_rationale is not None else existing.planning_rationale,
-        "planner_model": new_updates.planner_model if new_updates.planner_model is not None else existing.planner_model,
-        "plan_status": new_updates.plan_status if new_updates.plan_status is not None else existing.plan_status,
-    })
+    # Request switches use Overwrite at entry. A UUID has no ordering.
+    if new_updates.request_id and existing.request_id != new_updates.request_id:
+        return existing
+
+    fields = new_updates.model_fields_set - {"plan_id", "request_id", "created_at", "tasks"}
+    changes = {key: getattr(new_updates, key) for key in fields}
+    changes["tasks"] = merge_tasks(existing.tasks, new_updates.tasks)
+    return existing.model_copy(update=changes)
 
 # ==========================
 # State Classes

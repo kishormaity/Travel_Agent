@@ -1,3 +1,5 @@
+from app.core.provider_limits import check_response
+from app.core import operations as ops
 import datetime
 from typing import Optional, List, Dict, Any
 import httpx
@@ -42,272 +44,126 @@ class WeatherService:
         self.api_key = WEATHER_API_KEY
         self.base_url = WEATHER_API_BASE_URL
 
-    def _parse_dates(
-        self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        days: Optional[int] = None,
-    ) -> tuple[datetime.date, datetime.date]:
-        """Parse or derive clean start and end dates."""
+    def _get_coordinates_and_location(self, city):
+        from app.services.geocoding_service import GeocodingService
+        try:
+            loc = GeocodingService().get_coordinates(city)
+            return loc["latitude"], loc["longitude"], loc["city"], loc["state"], loc["country"]
+        except ValueError:
+            raise
+        except Exception:
+            # Retain the Open-Meteo geocoder when the primary service is offline.
+            with httpx.Client(timeout=ops.remaining(8)) as client:
+                ops.travel_attempt("openmeteo")
+                response = client.get("https://geocoding-api.open-meteo.com/v1/search",
+                                      params={"name": city, "count": 5})
+                check_response(response)
+                response.raise_for_status()
+                results = response.json().get("results", [])
+                if len(results) != 1:
+                    raise ValueError("Weather location unresolved")
+                row = results[0]
+                if "," in city:
+                    parts=[part.strip().casefold() for part in city.split(",")]
+                    if (parts[0]!=str(row.get("name")).casefold() or
+                        parts[-1]!=str(row.get("country")).casefold() or
+                        any(s!=str(row.get("admin1")).casefold() for s in parts[1:-1])):
+                        raise ValueError("Weather location unresolved")
+                return row["latitude"], row["longitude"], row["name"], row.get("admin1"), row.get("country")
+
+    def get_weather_forecast(self, city, start_date=None, end_date=None, days=None):
         today = datetime.date.today()
-        d_start = today
-        if start_date:
+        if not any((start_date, end_date, days)) and self.api_key and self.base_url:
             try:
-                clean_start = str(start_date).strip()[:10]
-                d_start = datetime.datetime.strptime(clean_start, "%Y-%m-%d").date()
-            except Exception:
-                d_start = today
+                with httpx.Client(timeout=ops.remaining(8)) as client:
+                    ops.travel_attempt("weatherapi")
+                    response = client.get(f"{self.base_url}/current.json", params={"key": self.api_key, "q": city})
+                    check_response(response)
+                    response.raise_for_status()
+                    payload = response.json()
+                    obs = payload["current"]
+                    if "," in city:
+                        parts = [s.strip().casefold() for s in city.split(",")]
+                        loc = payload["location"]
+                        if (parts[0]!=loc["name"].casefold() or parts[-1]!=str(loc.get("country")).casefold()
+                                or any(s!=str(loc.get("region")).casefold() for s in parts[1:-1])):
+                            raise ValueError("Weather location unresolved")
+                    if obs.get("last_updated") and obs.get("temp_c") is not None:
+                        return dict(city=payload["location"]["name"], country=payload["location"].get("country"),
+                                    temperature_c=obs["temp_c"], condition=obs.get("condition", {}).get("text"),
+                                    observation_time=obs["last_updated"], provider="WeatherAPI",
+                                    data_type="realtime_observation", historical_climate_data_available=False,
+                                    forecast_notice="Current conditions. Not a forecast for future travel.")
+            except (httpx.HTTPError, KeyError, ValueError):
+                logger.warning("Current observation unavailable, trying daily weather")
 
-        total_days = int(days) if days and int(days) > 0 else 7
-        d_end = d_start + datetime.timedelta(days=total_days - 1)
-        if end_date:
+        start = datetime.date.fromisoformat(start_date) if start_date else today
+        end = datetime.date.fromisoformat(end_date) if end_date else start + datetime.timedelta(days=(days or 1)-1)
+        if not 0 <= (end-start).days < 31:
+            raise ValueError("Weather range must be 1 to 31 days")
+        lat, lon, name, region, country = self._get_coordinates_and_location(city)
+        requested = [start + datetime.timedelta(days=n) for n in range((end-start).days+1)]
+        params = dict(latitude=lat, longitude=lon, timezone="auto",
+                      daily=["temperature_2m_max", "temperature_2m_min", "weather_code"])
+        errors = []
+
+        def fetch(url, **extra):
             try:
-                clean_end = str(end_date).strip()[:10]
-                parsed_end = datetime.datetime.strptime(clean_end, "%Y-%m-%d").date()
-                if parsed_end >= d_start:
-                    d_end = parsed_end
-            except Exception:
-                pass
+                with httpx.Client(timeout=ops.remaining(10)) as client:
+                    ops.travel_attempt("openmeteo")
+                    response = client.get(url, params={**params, **extra})
+                    if response.status_code != 200:
+                        check_response(response)
+                        response.raise_for_status()
+                    daily = response.json()["daily"]
+                    return {key: {k: v[i] for k, v in daily.items() if isinstance(v, list) and i < len(v)}
+                            for i, key in enumerate(daily["time"])}
+            except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
+                errors.append(exc)
+                return {}
 
-        return d_start, d_end
-
-    def _get_coordinates_and_location(self, city: str) -> tuple[float, float, str, str, str]:
-        """Resolve latitude, longitude, and verified location details for a city."""
-        # 1. Try WeatherAPI first for precise Indian & global resolution
-        if self.api_key and self.base_url:
-            try:
-                with httpx.Client(timeout=8.0) as client:
-                    resp = client.get(
-                        f"{self.base_url}/current.json",
-                        params={"key": self.api_key, "q": city},
-                    )
-                    if resp.status_code == 200:
-                        loc = resp.json().get("location", {})
-                        lat = loc.get("lat")
-                        lon = loc.get("lon")
-                        if lat is not None and lon is not None:
-                            return (
-                                float(lat),
-                                float(lon),
-                                loc.get("name") or city,
-                                loc.get("region") or "",
-                                loc.get("country") or "India",
-                            )
-            except Exception as e:
-                logger.debug(f"[WeatherService] WeatherAPI coordinate lookup failed for '{city}': {e}")
-
-        # 2. Fallback to Open-Meteo Geocoding
-        try:
-            with httpx.Client(timeout=8.0) as client:
-                query_name = f"{city}, India" if "india" not in city.lower() else city
-                resp = client.get(
-                    "https://geocoding-api.open-meteo.com/v1/search",
-                    params={"name": query_name, "count": 1},
-                )
-                if resp.status_code == 200:
-                    results = resp.json().get("results", [])
-                    if results:
-                        r0 = results[0]
-                        return (
-                            float(r0["latitude"]),
-                            float(r0["longitude"]),
-                            r0.get("name") or city,
-                            r0.get("admin1") or "",
-                            r0.get("country") or "India",
-                        )
-        except Exception as e:
-            logger.debug(f"[WeatherService] Open-Meteo geocoding fallback failed for '{city}': {e}")
-
-        # 3. Default fallback coordinates (Jaipur / Central India region)
-        return (26.9167, 75.8167, city, "Travel Region", "India")
-
-    def get_weather_forecast(
-        self,
-        city: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        days: Optional[int] = None,
-    ) -> Dict[str, Any]:
-        """
-        Fetch day-by-day weather forecasts for each day between start_date and end_date.
-        """
-        d_start, d_end = self._parse_dates(start_date, end_date, days)
-        lat, lon, res_city, res_region, res_country = self._get_coordinates_and_location(city)
-
-        logger.info(
-            f"[WeatherService] Fetching day-by-day weather for '{res_city}' "
-            f"from {d_start} to {d_end} (lat={lat}, lon={lon})"
-        )
-
-        fc_map: Dict[str, Dict[str, Any]] = {}
-
-        # 1. Fetch 16-day dynamic forecast from Open-Meteo
-        try:
-            with httpx.Client(timeout=10.0) as client:
-                r_fc = client.get(
-                    "https://api.open-meteo.com/v1/forecast",
-                    params={
-                        "latitude": lat,
-                        "longitude": lon,
-                        "daily": [
-                            "temperature_2m_max",
-                            "temperature_2m_min",
-                            "weather_code",
-                            "precipitation_probability_max",
-                        ],
-                        "timezone": "auto",
-                        "forecast_days": 16,
-                    },
-                )
-                if r_fc.status_code == 200:
-                    fc_data = r_fc.json().get("daily", {})
-                    if "time" in fc_data:
-                        for i, t_str in enumerate(fc_data["time"]):
-                            w_code = int(fc_data["weather_code"][i])
-                            c_text, c_rec = WMO_WEATHER_CODES.get(
-                                w_code, ("Pleasant", "Comfortable conditions for sightseeing.")
-                            )
-                            fc_map[t_str] = {
-                                "max": float(fc_data["temperature_2m_max"][i]),
-                                "min": float(fc_data["temperature_2m_min"][i]),
-                                "code": w_code,
-                                "condition": c_text,
-                                "recommendation": c_rec,
-                                "pop": int(fc_data["precipitation_probability_max"][i] or 0),
-                                "forecast_type": "Live 16-Day Forecast",
-                            }
-        except Exception as e:
-            logger.warning(f"[WeatherService] Open-Meteo 16-day forecast error: {e}")
-
-        # 2. For any requested dates not in the 16-day window, fetch historical climate archive
-        missing_dates = []
-        cur = d_start
-        while cur <= d_end:
-            d_str = cur.strftime("%Y-%m-%d")
-            if d_str not in fc_map:
-                missing_dates.append(cur)
-            cur += datetime.timedelta(days=1)
-
-        arch_map: Dict[str, Dict[str, Any]] = {}
-        if missing_dates:
-            try:
-                last_year_start = (missing_dates[0] - datetime.timedelta(days=365)).strftime("%Y-%m-%d")
-                last_year_end = (missing_dates[-1] - datetime.timedelta(days=365)).strftime("%Y-%m-%d")
-                with httpx.Client(timeout=10.0) as client:
-                    r_arc = client.get(
-                        "https://archive-api.open-meteo.com/v1/archive",
-                        params={
-                            "latitude": lat,
-                            "longitude": lon,
-                            "start_date": last_year_start,
-                            "end_date": last_year_end,
-                            "daily": ["temperature_2m_max", "temperature_2m_min", "weather_code"],
-                            "timezone": "auto",
-                        },
-                    )
-                    if r_arc.status_code == 200:
-                        arc_data = r_arc.json().get("daily", {})
-                        if "time" in arc_data:
-                            for i, _ in enumerate(arc_data["time"]):
-                                orig_key = missing_dates[i].strftime("%Y-%m-%d")
-                                w_code = int(arc_data["weather_code"][i])
-                                c_text, c_rec = WMO_WEATHER_CODES.get(
-                                    w_code, ("Pleasant", "Comfortable sightseeing conditions.")
-                                )
-                                arch_map[orig_key] = {
-                                    "max": float(arc_data["temperature_2m_max"][i]),
-                                    "min": float(arc_data["temperature_2m_min"][i]),
-                                    "code": w_code,
-                                    "condition": c_text,
-                                    "recommendation": c_rec,
-                                    "pop": 5,
-                                    "forecast_type": "Seasonal Climate Forecast",
-                                }
-            except Exception as e:
-                logger.warning(f"[WeatherService] Archive climate lookup error: {e}")
-
-        # 3. Assemble day-by-day forecast list for every single requested day
-        daily_forecast_list: List[Dict[str, Any]] = []
-        cur = d_start
-        day_index = 1
-        all_maxes = []
-        all_mins = []
-
-        while cur <= d_end:
-            d_str = cur.strftime("%Y-%m-%d")
-            day_name = cur.strftime("%A")
-            day_abbr = cur.strftime("%a")
-            month_day = cur.strftime("%b %d")
-
-            day_info = fc_map.get(d_str) or arch_map.get(d_str) or {
-                "max": 27.0,
-                "min": 16.0,
-                "code": 0,
-                "condition": "Pleasant & Clear",
-                "recommendation": "Comfortable weather for exploring city attractions and heritage walks.",
-                "pop": 0,
-                "forecast_type": "Regional Historical Average",
-            }
-
-            max_t = round(day_info["max"], 1)
-            min_t = round(day_info["min"], 1)
-            avg_t = round((max_t + min_t) / 2.0, 1)
-            all_maxes.append(max_t)
-            all_mins.append(min_t)
-
-            daily_forecast_list.append({
-                "date": d_str,
-                "day_number": day_index,
-                "day_name": day_name,
-                "formatted_date": f"{day_abbr}, {month_day}",
-                "temp_max_c": max_t,
-                "temp_min_c": min_t,
-                "temp_avg_c": avg_t,
-                "condition": day_info["condition"],
-                "precipitation_probability": day_info.get("pop", 0),
-                "humidity": 45,
-                "feels_like_c": avg_t,
-                "recommendation": day_info["recommendation"],
-                "forecast_type": day_info.get("forecast_type", "Daily Forecast"),
-            })
-
-            cur += datetime.timedelta(days=1)
-            day_index += 1
-
-        overall_high = max(all_maxes) if all_maxes else 28.0
-        overall_low = min(all_mins) if all_mins else 16.0
-        overall_avg = round((overall_high + overall_low) / 2.0, 1)
-
-        # Determine prevailing condition
-        conditions = [d["condition"] for d in daily_forecast_list]
-        prevailing_condition = max(set(conditions), key=conditions.count) if conditions else "Pleasant & Clear"
-
-        summary_text = (
-            f"Day-by-day forecast for {res_city} across {len(daily_forecast_list)} requested travel days "
-            f"({d_start.strftime('%b %d')} – {d_end.strftime('%b %d')}): Expect prevailing {prevailing_condition} "
-            f"with daytime highs reaching {overall_high}°C and evening lows around {overall_low}°C."
-        )
-
-        return {
-            "city": res_city,
-            "region": res_region,
-            "country": res_country,
-            "latitude": lat,
-            "longitude": lon,
-            "start_date": d_start.strftime("%Y-%m-%d"),
-            "end_date": d_end.strftime("%Y-%m-%d"),
-            "duration_days": len(daily_forecast_list),
-            "temperature_c": overall_avg,
-            "condition": prevailing_condition,
-            "humidity": 45,
-            "feels_like_c": overall_avg,
-            "overall_high_c": overall_high,
-            "overall_low_c": overall_low,
-            "forecast_summary": summary_text,
-            "daily_forecast": daily_forecast_list,
-            "provider": "Open-Meteo & WeatherAPI",
-            "observation_time": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        }
+        forecast = {}
+        if start <= today + datetime.timedelta(days=15) and end >= today:
+            forecast = fetch("https://api.open-meteo.com/v1/forecast", forecast_days=16,
+                             daily=params["daily"] + ["precipitation_probability_max"])
+        archive = {}
+        for day in requested:
+            if day < today:
+                archive[day] = day
+            elif day > today + datetime.timedelta(days=15):
+                for year in range(today.year, today.year - 9, -1):
+                    try:
+                        source = day.replace(year=year)
+                    except ValueError:
+                        continue
+                    if source < today:
+                        archive[day] = source
+                        break
+        historical = {}
+        if archive:
+            historical = fetch("https://archive-api.open-meteo.com/v1/archive",
+                               start_date=min(archive.values()).isoformat(), end_date=max(archive.values()).isoformat())
+        rows = []
+        for index, day in enumerate(requested, 1):
+            source = archive.get(day, day).isoformat()
+            record = (historical if day in archive else forecast).get(source, {})
+            kind = "forecast" if day not in archive else ("historical" if day < today else "seasonal_estimate")
+            high, low = record.get("temperature_2m_max"), record.get("temperature_2m_min")
+            condition, advice = WMO_WEATHER_CODES.get(record.get("weather_code"), (None, None))
+            if high is None and low is None and not condition:
+                kind, source = "unavailable", None
+            rain = record.get("precipitation_probability_max") if kind == "forecast" else None
+            rows.append(dict(date=day.isoformat(), source_date=source, day_number=index, day_name=day.strftime("%A"),
+                             formatted_date=day.strftime("%a, %b %d"), data_type=kind, condition=condition,
+                             temp_max_c=high, temp_min_c=low, precipitation_probability=rain, recommendation=advice))
+        kinds = {row["data_type"] for row in rows}
+        if errors and kinds == {"unavailable"}:
+            raise errors[0]
+        return dict(city=name, region=region, country=country, provider="Open-Meteo",
+                    start_date=start.isoformat(), end_date=end.isoformat(), duration_days=len(rows),
+                    daily_forecast=rows, data_type=next(iter(kinds)) if len(kinds)==1 else "mixed",
+                    observation_time=None, historical_climate_data_available=bool(historical),
+                    forecast_summary="Daily data types: " + ", ".join(sorted(kinds)))
 
     def get_current_weather(
         self,

@@ -46,6 +46,8 @@ def search_flights(
             currency=currency,
             **kwargs,
         )
+        if not res_dict.get("success"):
+            return ToolResult(success=False, data=[], error=res_dict.get("error") or "Flight search failed")
         all_flights = res_dict.get("all_flights", [])
         notice = res_dict.get("notice") or "No flights found matching requested criteria."
         if not all_flights:
@@ -54,7 +56,8 @@ def search_flights(
                 data=[],
                 metadata={"notice": notice, "status": "NOT_FOUND"}
             )
-        return ToolResult(success=True, data=all_flights)
+        return ToolResult(success=True, data=all_flights, metadata={"status": res_dict.get("status"),
+            "leg_errors": res_dict.get("leg_errors", [])})
 
     res = agent.execute(
         departure_iata=departure_iata,
@@ -70,6 +73,8 @@ def search_flights(
         currency=currency,
         **kwargs,
     )
+    if not res.success:
+        return ToolResult(success=False, data=[], error=res.error or res.summary or "Flight search failed")
     if not res.flights:
         notice = res.summary or "No flights found matching requested criteria."
         return ToolResult(

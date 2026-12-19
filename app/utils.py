@@ -91,53 +91,24 @@ def summarize_result_with_llm(
     model_name: str = MODEL_NAME,
     max_length_threshold: int = 300,
 ) -> any:
-    """
-    Summarize large task results using an LLM to preserve key semantic details.
-    Falls back to mechanical truncation if the result is small or if the LLM call fails.
-    """
-    if result is None:
-        return None
-
-    if hasattr(result, "model_dump"):
-        result = result.model_dump()
-
-    # Convert dict/list to string for size evaluation
-    result_str = json.dumps(result, default=str) if isinstance(result, (dict, list)) else str(result)
-
-    # Fast path: If result is small, no need to waste LLM tokens or latency
-    if len(result_str) <= max_length_threshold:
-        return result
-
-    try:
-        if llm_client is None:
-            from app.core import get_llm
-            llm_client = get_llm()
-
-        prompt = (
-            "Summarize the following travel API result concisely for an AI planner. "
-            "Highlight key facts like prices, dates, names, ratings, or warnings. "
-            "Keep the summary under 100 words:\n\n"
-            f"{result_str[:2500]}"
-        )
-
-        response = llm_client.invoke(prompt)
-        return f"[LLM Summary]: {response.content.strip()}"
-
-    except Exception as e:
-        logger.warning(f"LLM result summarization failed, falling back to truncation: {e}")
-        return truncate_result(result)
+    """Compatibility helper. Never dispatch additional provider calls."""
+    raw = result.model_dump() if hasattr(result, "model_dump") else result
+    if isinstance(raw, dict):
+        return {k:raw[k] for k in ("status","currency","converted_amount","distance_km","duration_minutes")
+                if k in raw and isinstance(raw[k],(str,int,float)) and len(str(raw[k]))<=100}
+    return {"count":len(raw)} if isinstance(raw,list) else None
 
 
 def serialize_task_to_dict(task, full_context: bool = False, llm_client: any = None) -> dict:
     """
-    Serialize a Pydantic Task object into a dictionary representation with hybrid LLM/truncated results.
+    Serialize a Pydantic Task object into a dictionary representation with deterministic results.
     """
     summary = {
         "description": task.description,
         "tool_name": task.tool_name,
         "status": task.status.value,
         "result": summarize_result_with_llm(task.result, llm_client=llm_client),
-        "error": task.error,
+        "error": "Tool unavailable" if task.error else None,
     }
     if full_context:
         summary.update({
@@ -146,4 +117,4 @@ def serialize_task_to_dict(task, full_context: bool = False, llm_client: any = N
             "depends_on": task.depends_on,
             "priority": task.priority,
         })
-    return summary
+    return summary

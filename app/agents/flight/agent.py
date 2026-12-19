@@ -1,3 +1,4 @@
+from app.core import operations as ops
 import os
 import sys
 import subprocess
@@ -22,52 +23,16 @@ from app.core.observability import (
 from app.services.request_normalizer import resolve_airport_code
 
 
-_FLI_PROBED = False
-_FLI_RUNNING = False
+_leg_slots = threading.BoundedSemaphore(4)
+_parallel_pairs = threading.BoundedSemaphore(2)
 
-def _ensure_fli_running() -> bool:
-    """Fast probe to check if Fli Google Flights MCP server is reachable on port 8001 without blocking delays."""
-    global _FLI_PROBED, _FLI_RUNNING
-    if _FLI_PROBED:
-        return _FLI_RUNNING
 
-    health_url = os.getenv("FLI_HEALTH_URL", "http://127.0.0.1:8001/health")
-    try:
-        # Fast 150ms probe
-        resp = requests.get(health_url, timeout=0.15)
-        if resp.status_code == 200:
-            _FLI_PROBED = True
-            _FLI_RUNNING = True
-            return True
-    except Exception:
-        pass
+from app.core.config import settings
 
-    # Quick spawn with fast check
-    try:
-        base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-        env = dict(os.environ)
-        env["PYTHONPATH"] = f"{base_dir}{os.pathsep}{env.get('PYTHONPATH', '')}"
-        subprocess.Popen(
-            [sys.executable, "-m", "app.mcp.servers.fli_server"],
-            cwd=base_dir,
-            env=env,
-        )
-        for _ in range(5):
-            time.sleep(0.15)
-            try:
-                if requests.get(health_url, timeout=0.15).status_code == 200:
-                    logger.info("Auto-started Fli Google Flights MCP server on port 8001.")
-                    _FLI_PROBED = True
-                    _FLI_RUNNING = True
-                    return True
-            except Exception:
-                pass
-    except Exception as e:
-        logger.debug(f"Could not auto-start Fli server: {e}")
 
-    _FLI_PROBED = True
-    _FLI_RUNNING = False
-    return False
+def _ensure_fli_running():
+    from app.main import _ensure_fli_running as start
+    return start()
 
 
 class FlightAgent:
@@ -141,24 +106,11 @@ class FlightAgent:
 
         # ---------------------------------------------------------------------
         # Airport Code Normalization and Strict Validation
-        # Udaipur must ALWAYS resolve to UDR; reject/correct invalid codes like UDI
         # ---------------------------------------------------------------------
         origin = resolve_airport_code(str(raw_origin), context_hint=str(raw_origin)) if raw_origin else None
         destination = resolve_airport_code(str(raw_destination), context_hint=str(raw_destination)) if raw_destination else None
 
-        if not origin and raw_origin:
-            origin = str(raw_origin).strip().upper()
-        if not destination and raw_destination:
-            destination = str(raw_destination).strip().upper()
-
-        if destination == "UDI":
-            logger.warning(f"[{self.agent_name}] Intercepted invalid airport code 'UDI'. Corrected to canonical 'UDR' (Udaipur).")
-            destination = "UDR"
-        if origin == "UDI":
-            logger.warning(f"[{self.agent_name}] Intercepted invalid airport code 'UDI'. Corrected to canonical 'UDR' (Udaipur).")
-            origin = "UDR"
-
-        if not origin or not destination:
+        if not origin or not destination or origin == destination:
             return FlightAgentOutput(
                 success=False,
                 error="Both origin/departure and destination/arrival airport codes or city names are required. At least one search filter must specify valid route endpoints.",
@@ -182,7 +134,10 @@ class FlightAgent:
         mapped_stops: str = self._map_max_stops(kwargs.get("max_stops", "ANY"))
 
         # Real-time search: No caching, always query live providers
-        _ensure_fli_running()
+        # The HTTP lifespan owns discovery. Only standalone callers bootstrap here.
+        if not remote_mcp_manager._initialized:
+            if settings.provider_enabled("fli"):
+                _ensure_fli_running()
         remote_mcp_manager.ensure_initialized()
 
         all_normalized_offers: List[NormalizedFlightOffer] = []
@@ -197,22 +152,12 @@ class FlightAgent:
         # 1. Primary Flight Provider: Fli (Google Flights MCP)
         # ---------------------------------------------------------------------
         fli_tool = next(
-            (name for name in remote_mcp_manager._tools_cache if name.startswith("fli_search_flights") or name == "fli_search_flights" or name == "search_flights"),
+            (name for name in remote_mcp_manager._tools_cache if name == "fli_search_flights" or name == "search_flights"),
             None,
         )
 
-        if not fli_tool:
-            try:
-                if _ensure_fli_running():
-                    remote_mcp_manager._initialized = False
-                    remote_mcp_manager.ensure_initialized()
-                    fli_tool = next(
-                        (name for name in remote_mcp_manager._tools_cache if name.startswith("fli_search_flights") or name == "fli_search_flights" or name == "search_flights"),
-                        None,
-                    )
-            except Exception as e:
-                logger.warning(f"[{self.agent_name}] Could not auto-ensure Fli server: {e}")
-
+        if not settings.provider_enabled("fli"):
+            fli_tool = None
         if fli_tool:
             logger.info(
                 f"[{self.agent_name}] Initiating Fli flight search: origin={origin}, dest={destination}, "
@@ -246,16 +191,20 @@ class FlightAgent:
                     tool_name=fli_tool,
                     arguments=fli_args,
                 )
-                logger.info(f"[{self.agent_name}] FULL FLI MCP RAW RESULT: success={fli_res.get('success')}, error={fli_res.get('error')}")
+                logger.info(f"[{self.agent_name}] FLI success={bool(fli_res.get('success'))}")
 
                 if fli_res.get("success"):
                     raw_data = fli_res.get("data")
                     parsed = extract_raw_json(raw_data)
+                    if isinstance(parsed, dict) and (parsed.get("success") is False or parsed.get("error")):
+                        raise ValueError("Provider reported a failed flight search")
                     flights_list = []
                     if isinstance(parsed, dict) and "flights" in parsed:
                         flights_list = parsed["flights"]
                     elif isinstance(parsed, list):
                         flights_list = parsed
+                    else:
+                        raise ValueError("Malformed Fli response")
 
                     logger.info(f"[{self.agent_name}] Fli returned {len(flights_list)} raw flight offers.")
 
@@ -276,10 +225,9 @@ class FlightAgent:
                                     infants=infants,
                                     is_round_trip_requested=bool(ret_date),
                                 )
-                                # 1. Strict Price Validation: Discard unpriced or zero-fare offers
-                                if not offer.price or float(offer.price) <= 0:
-                                    continue
 
+                                if not offer.segments or not offer.route_match:
+                                    continue
                                 # 2. Strict Stops Validation: Never inject connecting flights when Non-Stop was requested
                                 if mapped_stops == "NON_STOP" and (not offer.is_direct or offer.stops > 0):
                                     continue
@@ -302,57 +250,8 @@ class FlightAgent:
 
                     all_normalized_offers = _filter_and_normalize(flights_list)
 
-                    # If 0 offers and children/infants were specified, Google Flights server doesn't inline
-                    # rows due to client-side pricing. Query adult base schedule KEEPING exact same cabin and stops.
-                    if not all_normalized_offers and (children > 0 or infants > 0):
-                        f_adult = dict(fli_args)
-                        f_adult["passengers"] = max(1, adults)
-                        f_adult["children"] = 0
-                        f_adult["infants_in_seat"] = 0
-                        try:
-                            logger.info(f"[{self.agent_name}] Querying adult schedule for {mapped_cabin} / {mapped_stops} to check true availability...")
-                            adult_res = remote_mcp_manager.execute_tool(
-                                agent_name=self.agent_name,
-                                tool_name=fli_tool,
-                                arguments=f_adult,
-                            )
-                            if adult_res.get("success"):
-                                adult_raw = extract_raw_json(adult_res.get("data"))
-                                adult_list = adult_raw.get("flights", []) if isinstance(adult_raw, dict) else (adult_raw if isinstance(adult_raw, list) else [])
-                                all_normalized_offers = _filter_and_normalize(adult_list)
-                                if all_normalized_offers:
-                                    parsed = adult_raw
-                        except Exception as e_ad:
-                            logger.warning(f"[{self.agent_name}] Adult schedule check failed: {e_ad}")
-
-                    # If still 0 offers, DO NOT FAKE OR SUBSTITUTE OTHER CABINS/STOPS!
-                    # Construct an honest, informative explanation advising the user.
                     if not all_normalized_offers:
-                        if mapped_cabin in ("BUSINESS", "FIRST") and mapped_stops == "NON_STOP":
-                            not_found_advice = (
-                                f"No direct non-stop {mapped_cabin.title()} Class flights operate on the {origin} ➔ {destination} route. "
-                                f"Direct flights on this route are operated exclusively in Economy class (e.g. IndiGo, Akasa Air, Air India Express). "
-                                f"Please check Economy class for direct non-stop flights, or select 'Any Stops' to search for connecting {mapped_cabin.title()} Class itineraries."
-                            )
-                        elif mapped_cabin in ("BUSINESS", "FIRST"):
-                            not_found_advice = (
-                                f"No {mapped_cabin.title()} Class flights were found for {origin} ➔ {destination} on {dep_date}. "
-                                f"Please check Economy class for available flights."
-                            )
-                        elif mapped_stops == "NON_STOP":
-                            not_found_advice = (
-                                f"No direct non-stop flights were found for {origin} ➔ {destination} on {dep_date}. "
-                                f"Please search with 'Any Stops' to view connecting flight options."
-                            )
-                        else:
-                            not_found_advice = (
-                                f"No flights found matching your exact search filters for {origin} ➔ {destination} on {dep_date}. "
-                                f"Please check alternative dates or Economy class."
-                            )
-                        fli_error = None
-                    else:
-                        not_found_advice = None
-
+                        not_found_advice = f"No matching flights returned for {origin} to {destination} on {dep_date}."
                     if all_normalized_offers:
                         chosen_provider = "fli"
                         provider_display_name = "Fli (Google Flights)"
@@ -364,23 +263,7 @@ class FlightAgent:
                             selected_tool=fli_tool,
                             start_time=t0,
                             status="COMPLETED",
-                            # Flight raw offers list commented out to keep CLI clean
-                            raw_response={
-                                "count": len(all_normalized_offers),
-                                # "flights": [
-                                #     {
-                                #         "airline": o.airline,
-                                #         "flight_number": o.flight_number,
-                                #         "departure": f"{o.departure_date} {o.departure_time}",
-                                #         "arrival": f"{o.arrival_date} {o.arrival_time}",
-                                #         "duration": o.duration_formatted,
-                                #         "price": o.price,
-                                #         "currency": o.currency,
-                                #         "booking_url": o.booking_url,
-                                #     }
-                                #     for o in all_normalized_offers
-                                # ],
-                            },
+                            raw_response={"count": len(all_normalized_offers)},
                         )
                     else:
                         log_specialist_task_end(
@@ -419,12 +302,16 @@ class FlightAgent:
         # ---------------------------------------------------------------------
         # 2. Fallback Flight Provider: OctoTrip (only if Fli had an error/outage or is not configured)
         # ---------------------------------------------------------------------
-        if not all_normalized_offers and (fli_error or not fli_tool):
+        if ops.quota_event.get() and ops.quota_event.get().is_set():
+            raise ops.QuotaExceeded()
+        if not settings.provider_enabled("octotrip"):
+            ot_error = "Provider disabled"
+        elif not all_normalized_offers and (fli_error or not fli_tool):
             if fli_error:
-                logger.warning(f"[{self.agent_name}] Fli MCP unavailable or failed ({fli_error}). Falling back to OctoTrip...")
+                logger.warning(f"[{self.agent_name}] Fli MCP unavailable. Falling back to OctoTrip...")
 
             octotrip_tool = next(
-                (name for name in remote_mcp_manager._tools_cache if "octotrip" in name.lower()),
+                (name for name in remote_mcp_manager._tools_cache if name in {"flight_octotrip_search", "octotrip_search"}),
                 "flight_octotrip_search",
             )
 
@@ -453,29 +340,38 @@ class FlightAgent:
             ot_res: Optional[Dict[str, Any]] = None
 
             for attempt in range(max_retries + 1):
+                ops.remaining()
                 try:
                     ot_res = remote_mcp_manager.execute_tool(
                         agent_name=self.agent_name,
                         tool_name=octotrip_tool,
                         arguments=ot_args,
                     )
-                    if ot_res.get("success") and ot_res.get("data"):
+                    if ot_res.get("code")=="rate_limit":
+                        break
+                    if ot_res.get("success") and ot_res.get("data") is not None:
                         break
                 except Exception as e:
                     logger.warning(f"[{self.agent_name}] OctoTrip attempt {attempt + 1} failed: {e}")
                 if attempt < max_retries:
-                    time.sleep(1.0 * (attempt + 1))
+                    ops.pause(1.0 * (attempt + 1))
 
             try:
-                if ot_res and ot_res.get("success") and ot_res.get("data"):
+                if ot_res and ot_res.get("success") and ot_res.get("data") is not None:
                     raw_data = ot_res.get("data")
                     parsed = extract_raw_json(raw_data)
+                    if isinstance(parsed, dict) and (parsed.get("success") is False or parsed.get("error")):
+                        raise ValueError("Provider reported a failed flight search")
                     ot_results = []
-                    if isinstance(parsed, dict):
+                    if isinstance(parsed, dict) and ("results" in parsed or "flights" in parsed):
                         ot_results = parsed.get("results") or parsed.get("flights") or []
                     elif isinstance(parsed, list):
                         ot_results = parsed
+                    else:
+                        raise ValueError("Malformed OctoTrip response")
 
+                    if not isinstance(ot_results, list):
+                        raise ValueError("Malformed OctoTrip results")
                     for item in ot_results:
                         offer = normalize_octotrip_flight(
                             item=item,
@@ -486,7 +382,8 @@ class FlightAgent:
                             infants=infants,
                             currency=preferred_currency,
                         )
-                        all_normalized_offers.append(offer)
+                        if offer.route_match:
+                            all_normalized_offers.append(offer)
 
                     if all_normalized_offers:
                         chosen_provider = "flight_octotrip"
@@ -502,7 +399,7 @@ class FlightAgent:
                             raw_response={"count": len(all_normalized_offers)},
                         )
                     else:
-                        not_found_advice = f"No commercial flights available between {origin} and {destination} on {dep_date}."
+                        not_found_advice = f"No commercial flights available in this search between {origin} and {destination} on {dep_date}."
                 else:
                     ot_error = (ot_res.get("error") if ot_res else None) or "No data returned from OctoTrip MCP"
                     log_specialist_task_end(
@@ -533,7 +430,7 @@ class FlightAgent:
         if not all_normalized_offers:
             if (fli_error or not fli_tool) and ot_error:
                 combined_err = f"All flight providers failed. Fli: {fli_error}; OctoTrip: {ot_error}"
-                logger.error(f"[{self.agent_name}] {combined_err}")
+                logger.error("Flight sources unavailable")
                 return FlightAgentOutput(
                     success=False,
                     error=combined_err,
@@ -569,66 +466,20 @@ class FlightAgent:
         # ---------------------------------------------------------------------
         # 4. Ranking and Output Synthesis
         # ---------------------------------------------------------------------
+        unique = {}
+        for row in all_normalized_offers:
+            unique.setdefault(row.model_dump_json(exclude={"raw_metadata"}), row)
+        all_normalized_offers = list(unique.values())
         ranked = rank_flight_offers(all_normalized_offers)
-        ranked_matching = [o for o in ranked["best_value"] if o.route_match]
-        ranked_non_matching = [o for o in ranked["best_value"] if not o.route_match]
-        ordered_offers = ranked_matching + ranked_non_matching if ranked_matching else ranked["best_value"]
+        ordered_offers = list(ranked["best_value"])
+        for offer in all_normalized_offers:
+            if offer not in ordered_offers:
+                ordered_offers.append(offer)
+        ordered_offers.sort(key=lambda o: not o.route_match)
         flight_dicts = [offer.model_dump() for offer in ordered_offers]
-
         elapsed_ms = (time.time() - start_time) * 1000.0
-        best_opt = ordered_offers[0]
-        cheapest_opt = ranked["cheapest"][0] if ranked["cheapest"] else best_opt
-        fastest_opt = ranked["fastest"][0] if ranked["fastest"] else best_opt
-
-        is_rt = any(o.is_round_trip for o in all_normalized_offers)
-        trip_type_str = "round-trip" if is_rt else "one-way"
-        price_suffix = "total round-trip" if is_rt else "one-way"
-
-        duration_details = (
-            f"{best_opt.duration_formatted} total (outbound: {best_opt.outbound_duration_formatted or 'N/A'}, "
-            f"return: {best_opt.inbound_duration_formatted or 'N/A'})"
-            if is_rt and best_opt.outbound_duration_formatted
-            else best_opt.duration_formatted
-        )
-
-        route_validation_note = ""
-        if any(not o.route_match for o in all_normalized_offers):
-            route_validation_note = " Note: Some results had airport/route mismatches and have been flagged."
-
-        best_airline_str = best_opt.outbound_airline or best_opt.airline
-        if is_rt and best_opt.inbound_airline and best_opt.inbound_airline != best_opt.outbound_airline:
-            best_airline_str = f"Outbound: {best_opt.outbound_airline}, Return: {best_opt.inbound_airline}"
-
-        category_notes: List[str] = []
-        if best_opt.provider_flight_id == cheapest_opt.provider_flight_id == fastest_opt.provider_flight_id:
-            category_notes.append(
-                f"Option {best_opt.flight_number or 'opt'} ({best_airline_str}) is simultaneously ranked as Best Value, Cheapest, and Fastest "
-                f"because it combines the lowest verified fare of {best_opt.price:.2f} {best_opt.currency} "
-                f"with the shortest overall journey duration ({duration_details}) and 0 layover stops."
-            )
-        elif best_opt.provider_flight_id == cheapest_opt.provider_flight_id:
-            category_notes.append(
-                f"Option {best_opt.flight_number or 'opt'} ({best_airline_str}) is both Best Value and Cheapest due to offering the lowest verified fare ({best_opt.price:.2f} {best_opt.currency}) with optimal travel time."
-            )
-        elif best_opt.provider_flight_id == fastest_opt.provider_flight_id:
-            category_notes.append(
-                f"Option {best_opt.flight_number or 'opt'} ({best_airline_str}) is both Best Value and Fastest due to offering the shortest journey duration."
-            )
-        category_note_str = f" {' '.join(category_notes)}" if category_notes else ""
-
-        summary = (
-            f"Found {len(all_normalized_offers)} {trip_type_str} flight option(s) between "
-            f"{origin} and {destination} via {provider_display_name}. "
-            f"Best Value: {best_airline_str} ({best_opt.flight_number or 'N/A'}) at {best_opt.price:.2f} {best_opt.currency} {price_suffix} ({duration_details}); "
-            f"Cheapest: {cheapest_opt.outbound_airline or cheapest_opt.airline} at {cheapest_opt.price:.2f} {cheapest_opt.currency} {price_suffix}; "
-            f"Fastest: {fastest_opt.outbound_airline or fastest_opt.airline} ({fastest_opt.duration_formatted} total).{category_note_str}{route_validation_note}"
-        )
-
-        ranked_highlights = {
-            "best_value": best_opt.model_dump(),
-            "cheapest": cheapest_opt.model_dump(),
-            "fastest": fastest_opt.model_dump(),
-        }
+        summary = f"Retrieved {len(flight_dicts)} options via {provider_display_name}. Check fare scope and route."
+        ranked_highlights = {key: values[0].model_dump() for key, values in ranked.items() if values}
 
         output_obj = FlightAgentOutput(
             success=True,
@@ -636,10 +487,10 @@ class FlightAgent:
             summary=summary,
             flights=flight_dicts,
             data={
-                "count": len(all_normalized_offers),
+                "count": len(flight_dicts),
                 "flights": flight_dicts,
                 "ranked_highlights": ranked_highlights,
-                "category_overlap_explanation": " ".join(category_notes) if category_notes else None,
+                "category_overlap_explanation": None,
                 "ranked": {
                     "best_value": [f.model_dump() for f in ranked["best_value"]],
                     "cheapest": [f.model_dump() for f in ranked["cheapest"]],
@@ -673,63 +524,75 @@ class FlightAgent:
         Executes individual one-way flight searches for Outbound (Going) and Return (Inbound) legs.
         Identifies the best cheapest for Going and Returning, and returns full lists of both.
         """
-        # 1. Going leg
-        outbound_res = self.execute(
-            departure_iata=departure_iata,
-            arrival_iata=arrival_iata,
-            flight_date=flight_date,
-            return_date=None,
-            adults=adults,
-            children=children,
-            infants=infants,
-            trip_class=trip_class,
-            currency=currency,
-            bypass_cache=bypass_cache,
-            **kwargs,
-        )
+        from concurrent.futures import ThreadPoolExecutor
+        from contextvars import copy_context
+
+        def search(origin,destination,day):
+            try:
+                if not _leg_slots.acquire(timeout=ops.remaining()):
+                    raise TimeoutError()
+                try:
+                    ops.remaining()
+                    return self.execute(departure_iata=origin,arrival_iata=destination,
+                                        flight_date=day,return_date=None,adults=adults,
+                                        children=children,infants=infants,trip_class=trip_class,
+                                        currency=currency,bypass_cache=bypass_cache,**kwargs)
+                finally:
+                    _leg_slots.release()
+            except Exception:
+                return FlightAgentOutput(success=False,error="Leg unavailable",summary="Leg unavailable",
+                                         flights=[],data={},execution_time_ms=0)
+
+        if return_date and _parallel_pairs.acquire(blocking=False):
+            # Join before releasing the parent reservation, including on deadline expiry.
+            try:
+                with ThreadPoolExecutor(max_workers=1,thread_name_prefix="flight-leg") as pool:
+                    outbound = pool.submit(copy_context().run,search,departure_iata,arrival_iata,flight_date)
+                    return_res = search(arrival_iata,departure_iata,return_date)
+                    outbound_res = outbound.result()
+            finally:
+                _parallel_pairs.release()
+        else:
+            outbound_res = search(departure_iata,arrival_iata,flight_date)
+            if return_date:
+                return_res = search(arrival_iata,departure_iata,return_date)
+
+        def order_leg(rows):
+            from app.schemas.pricing import positive
+            priced = [r for r in rows if r.get("currency") and positive(r.get("price"))]
+            if len({(r["currency"], r.get("fare_scope")) for r in priced}) == 1:
+                rows.sort(key=lambda r: positive(r["price"]) if r in priced else float("inf"))
+                for r in rows:
+                    r["is_lowest_price"] = r in priced and r["price"] == rows[0]["price"]
 
         outbound_offers = []
         if outbound_res.success and outbound_res.flights:
             for f in outbound_res.flights:
-                f_dict = f if isinstance(f, dict) else f.model_dump()
+                f_dict = f.copy() if isinstance(f, dict) else f.model_dump()
                 f_dict["direction"] = "outbound"
                 f_dict["journey_label"] = f"Going ({departure_iata} ➔ {arrival_iata})"
-                f_dict["is_round_trip"] = bool(return_date)
+                f_dict.update(is_round_trip=False, journey_scope="one_way", round_trip_requested=bool(return_date))
                 outbound_offers.append(f_dict)
-            outbound_offers.sort(key=lambda x: float(x.get("price") or 0))
-            if outbound_offers:
-                min_p = float(outbound_offers[0].get("price") or 0)
-                for f in outbound_offers:
-                    f["is_lowest_price"] = (float(f.get("price") or 0) == min_p)
+            order_leg(outbound_offers)
 
         # 2. Returning leg
         return_offers = []
         if return_date:
-            return_res = self.execute(
-                departure_iata=arrival_iata,
-                arrival_iata=departure_iata,
-                flight_date=return_date,
-                return_date=None,
-                adults=adults,
-                children=children,
-                infants=infants,
-                trip_class=trip_class,
-                currency=currency,
-                bypass_cache=bypass_cache,
-                **kwargs,
-            )
             if return_res.success and return_res.flights:
                 for f in return_res.flights:
-                    f_dict = f if isinstance(f, dict) else f.model_dump()
+                    f_dict = f.copy() if isinstance(f, dict) else f.model_dump()
                     f_dict["direction"] = "return"
                     f_dict["journey_label"] = f"Returning ({arrival_iata} ➔ {departure_iata})"
-                    f_dict["is_round_trip"] = True
+                    f_dict.update(is_round_trip=False, journey_scope="one_way", round_trip_requested=bool(return_date))
                     return_offers.append(f_dict)
-                return_offers.sort(key=lambda x: float(x.get("price") or 0))
-                if return_offers:
-                    min_p = float(return_offers[0].get("price") or 0)
-                    for f in return_offers:
-                        f["is_lowest_price"] = (float(f.get("price") or 0) == min_p)
+                order_leg(return_offers)
+
+        legs = [outbound_res]
+        if return_date:
+            legs.append(return_res)
+        errors = [leg.error or leg.summary or "Flight search failed" for leg in legs if not leg.success]
+        if errors and not (outbound_offers or return_offers):
+            return {"success": False, "error": "; ".join(errors), "all_flights": []}
 
         all_flights = outbound_offers + return_offers
         provider = (outbound_res.data.get("provider") if outbound_res.data else None) or "fli"
@@ -746,11 +609,13 @@ class FlightAgent:
             "outbound_flights": outbound_offers,
             "return_flights": return_offers,
             "all_flights": all_flights,
-            "cheapest_outbound": outbound_offers[0] if outbound_offers else None,
-            "cheapest_return": return_offers[0] if return_offers else None,
+            "cheapest_outbound": next((r for r in outbound_offers if r.get("is_lowest_price")), None),
+            "cheapest_return": next((r for r in return_offers if r.get("is_lowest_price")), None),
             "provider": provider,
             "notice": combined_notice,
-            "status": "NOT_FOUND" if not all_flights else "FOUND",
+            "status": "NOT_FOUND" if not all_flights else (
+                "PARTIAL" if return_date and not (outbound_offers and return_offers) else "FOUND"),
+            "leg_errors": errors,
         }
 
     def search_dates(
@@ -765,9 +630,11 @@ class FlightAgent:
         **kwargs,
     ) -> Dict[str, Any]:
         """Query flight date fare calendar via Fli MCP server."""
+        if not settings.provider_enabled("fli"):
+            return {"success":False,"error":"Provider disabled","provider":"fli"}
         remote_mcp_manager.ensure_initialized()
         fli_tool = next(
-            (name for name in remote_mcp_manager._tools_cache if name.startswith("fli_search_dates") or name == "fli_search_dates" or name == "search_dates"),
+            (name for name in remote_mcp_manager._tools_cache if name == "fli_search_dates" or name == "search_dates"),
             "fli_search_dates",
         )
 
@@ -801,11 +668,21 @@ class FlightAgent:
 
             raw_data = res.get("data")
             parsed = extract_raw_json(raw_data)
+            from app.schemas.pricing import positive
+            if isinstance(parsed, dict) and (parsed.get("success") is False or parsed.get("error")):
+                raise ValueError("Provider reported a failed calendar search")
             dates_list = []
             if isinstance(parsed, dict) and "dates" in parsed:
                 dates_list = parsed["dates"]
             elif isinstance(parsed, list):
                 dates_list = parsed
+            else:
+                raise ValueError("Malformed date search response")
+            for row in dates_list:
+                price = positive(row.get("price"))
+                row.update(price=price, currency=row.get("currency"), fare_scope="unknown",
+                           journey_scope="round_trip" if is_round_trip else "one_way",
+                           price_source="retrieved" if price else "unavailable", provider="fli")
 
             return {
                 "success": True,

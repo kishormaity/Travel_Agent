@@ -25,6 +25,17 @@ class RetryPolicy(BaseModel):
         jitter = random.uniform(self.jitter_min, self.jitter_max)
         return round(capped_delay + jitter, 3)
 
+    @staticmethod
+    def retryable_metadata(metadata: dict) -> bool:
+        """A permanent signal wins conflicts. Otherwise follow HTTP exception policy."""
+        flag = metadata.get("retryable")
+        status = metadata.get("status_code")
+        if flag is False or (flag is not None and type(flag) is not bool):
+            return False
+        if status is not None:
+            return type(status) is int and (status == 429 or 500 <= status < 600)
+        return flag is True
+
     def is_retryable(self, exception: Exception | None) -> bool:
         """
         Classifies an exception as transient/retryable vs. permanent.
@@ -64,4 +75,3 @@ class RetryPolicy(BaseModel):
                 return True
 
         return False
-

@@ -23,3 +23,17 @@ class ToolResult(BaseModel):
         default_factory=dict,
         description="Optional execution metadata (timestamps, status codes, etc.).",
     )
+
+
+def valid_tool_output(name: str, output: Any) -> bool:
+    """Check registry payload shapes, including legacy unwrapped results."""
+    if name == "llm_reasoning":
+        return isinstance(output, str) and bool(output.strip())
+    if isinstance(output, ToolResult):
+        if output.success is not True or output.error:
+            return False
+        output = output.data
+    if name in {"search_flights", "search_hotels", "search_places"}:
+        return isinstance(output, list) and all(isinstance(row, dict) and row for row in output)
+    return (isinstance(output, dict) and bool(output)
+            and "success" not in output and not output.get("error"))

@@ -149,9 +149,16 @@ def run_flight_check(flight_date: str = None):
     return result
 
 
-def test_ccu_to_blr_oneway_flights():
+def test_ccu_to_blr_oneway_flights(offline_attempts, monkeypatch):
     """Pytest test case to verify CCU -> BLR one-way flight search."""
     dep_date = (date.today() + timedelta(days=17)).strftime("%Y-%m-%d")
+    from app.mcp.remote import remote_mcp_manager
+    monkeypatch.setattr(sys.modules[__name__], "_ensure_fli_server", lambda: None)
+    monkeypatch.setattr(remote_mcp_manager, "_tools_cache", {"fli_search_flights": object()})
+    leg = dict(departure_airport="CCU", arrival_airport="BLR", airline="Example",
+               flight_number="XY15", duration=120, departure_time="08:00", arrival_time="10:00")
+    row = dict(legs=[leg], currency="INR", price=3200, booking_url="https://example.invalid/")
+    monkeypatch.setattr(remote_mcp_manager, "execute_tool", lambda **kw: {"success": True, "data": {"flights":[row]}})
     result = run_flight_check(flight_date=dep_date)
 
     assert result.success is True, f"Flight search failed: {result.error}"

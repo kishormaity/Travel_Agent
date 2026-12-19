@@ -520,7 +520,7 @@ def _serialize_flight_result(
     if not isinstance(flight, tuple):
         out = {
             "price": flight.price,
-            "currency": flight.currency or CONFIG.default_currency,
+            "currency": flight.currency,
             "legs": [_serialize_flight_leg(leg) for leg in flight.legs],
         }
         out.update(_flight_extras(flight))
@@ -535,7 +535,7 @@ def _serialize_flight_result(
         outbound, return_flight = segments
         out = {
             "price": outbound.price,
-            "currency": outbound.currency or CONFIG.default_currency,
+            "currency": outbound.currency,
             "legs": [
                 *[_serialize_flight_leg(leg) for leg in outbound.legs],
                 *[_serialize_flight_leg(leg) for leg in return_flight.legs],
@@ -554,7 +554,7 @@ def _serialize_flight_result(
     price_segment = segments[-1] if len(segments) > 2 else segments[0]
     out = {
         "price": price_segment.price,
-        "currency": price_segment.currency or CONFIG.default_currency,
+        "currency": price_segment.currency,
         "legs": [_serialize_flight_leg(leg) for segment in segments for leg in segment.legs],
     }
     out.update(_flight_extras(price_segment))
@@ -585,7 +585,7 @@ def _serialize_date_result(
     out: dict[str, Any] = {
         "date": departure,
         "price": date_result.price,
-        "currency": date_result.currency or CONFIG.default_currency,
+        "currency": date_result.currency,
         "return_date": return_date,
     }
     if departure:

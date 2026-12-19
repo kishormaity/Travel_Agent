@@ -1,9 +1,14 @@
+from app.core import operations as ops
 from typing import Callable
+from threading import RLock
+from collections import OrderedDict
 from loguru import logger
 
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph import StateGraph, START, END
-from langgraph.types import Send
+from langgraph.types import Send, Overwrite
+from uuid import uuid4
+from app.schemas.planner.task import TaskStatus
 
 from app.agents.response_agent import ResponseAgent
 from app.core import get_llm
@@ -43,10 +48,10 @@ def route_after_validator(state: TravelAgentState):
     
     if val_result and not val_result.valid:
         if val_result.recoverable == Recoverability.RECOVERABLE and replan_count < max_replan_attempts:
-            logger.warning(f"Plan validation failed with recoverable error: {val_result.message}. Returning to planner.")
+            logger.warning(f"Plan validation failed with recoverable error:. Returning to planner.")
             return "planner"
         else:
-            logger.error(f"Plan validation failed with fatal error or max replans reached: {val_result.message}. Aborting.")
+            logger.error(f"Plan validation failed with fatal error or max replans reached:. Aborting.")
             return "responder"
     
     return "scheduler"
@@ -67,10 +72,13 @@ def route_after_scheduler(state: TravelAgentState):
     # 2. Dynamic Parallel Task Scheduler (concurrency resolution)
     if scheduler_result.has_ready_tasks:
         logger.info(f"Scheduling {len(scheduler_result.ready_tasks)} parallel execution task(s): {scheduler_result.ready_tasks}")
-        return [Send("execute_task", {"task_id": t_id, "task": tasks[t_id]}) for t_id in scheduler_result.ready_tasks]
+        return [Send("execute_task", {
+            "task_id": t_id, "task": tasks[t_id],
+            "request_id": state["execution_plan"].request_id,
+        }) for t_id in scheduler_result.ready_tasks]
         
     # 3. Evaluate failures when no ready tasks remain
-    if scheduler_result.failed_tasks:
+    if any(tid > state["execution_plan"].history_through for tid in scheduler_result.failed_tasks):
         if policy == "fail_fast":
             logger.warning("Fail-fast policy triggered by task failure. Aborting execution loop.")
             return "responder"
@@ -89,11 +97,27 @@ def route_after_scheduler(state: TravelAgentState):
         
     return "responder"
 
+def prepare_replan(state: TravelAgentState) -> dict:
+    """Both recovery edges spend one attempt here after the budget check."""
+    ops.remaining()
+    ops.record("replan")
+    update = {"replan_count": state["replan_count"] + 1}
+    if not state["validation_result"].valid:
+        # A rejected proposal never ran. Keep only actual execution history.
+        plan = state["execution_plan"]
+        history = {i: t for i, t in plan.tasks.items()
+                   if t.status in (TaskStatus.COMPLETED, TaskStatus.FAILED)}
+        update["execution_plan"] = Overwrite(plan.model_copy(update={"tasks": history}))
+    return update
+
+
 class CoordinatorAgent:
     def __init__(self):
         self.llm_client = get_llm()
         self.responder = ResponseAgent()
-        self.memory = ConversationMemory()
+        self._lock = RLock()
+        self._local_memory = OrderedDict()
+        self._running = set()
         self.executor_router = ExecutorRouter()
         self.retry_policy = RetryPolicy()
         
@@ -103,6 +127,8 @@ class CoordinatorAgent:
         # Define nodes
         builder.add_node("user_request", user_request_node)
         builder.add_node("load_memory", load_memory_node)
+        builder.add_node("prepare_replan", prepare_replan)
+        builder.add_edge("prepare_replan", "planner")
         builder.add_node("planner", planner_subgraph)
         builder.add_node("plan_validator", plan_validator_node)
         builder.add_node("scheduler", scheduler_node)
@@ -121,7 +147,7 @@ class CoordinatorAgent:
             "plan_validator",
             route_after_validator,
             {
-                "planner": "planner",
+                "planner": "prepare_replan",
                 "responder": "responder",
                 "scheduler": "scheduler",
             }
@@ -133,7 +159,7 @@ class CoordinatorAgent:
             route_after_scheduler,
             {
                 "execute_task": "execute_task",
-                "planner": "planner",
+                "planner": "prepare_replan",
                 "responder": "responder",
             }
         )
@@ -147,6 +173,19 @@ class CoordinatorAgent:
         # Compile
         self.checkpoint_provider = MemoryCheckpointProvider()
         self.graph = builder.compile(checkpointer=self.checkpoint_provider.get_checkpointer())
+
+    def get_memory(self, thread_id: str) -> ConversationMemory:
+        """Trusted in-process CLI callers only. HTTP supplies its own owned memory."""
+        with self._lock:
+            if thread_id not in self._local_memory:
+                if len(self._local_memory) >= 32:
+                    idle = next((k for k in self._local_memory if k not in self._running), None)
+                    if idle is None:
+                        raise RuntimeError("All local conversations busy")
+                    del self._local_memory[idle]
+                self._local_memory[thread_id] = ConversationMemory()
+            self._local_memory.move_to_end(thread_id)
+            return self._local_memory[thread_id]
 
     def run(
         self,
@@ -164,16 +203,19 @@ class CoordinatorAgent:
         on_progress: Callable[[ProgressEvent], None] = None,
         policy: ExecutionPolicy = ExecutionPolicy.BEST_EFFORT,
         thread_id: str = "session-default",
+        max_replan_attempts: int = 3,
+        memory: ConversationMemory | None = None,
+        request_id: str | None = None,
     ) -> dict:
         """Run the travel agent workflow and return full state including execution plan and final response."""
-        logger.info(f"Invoking Travel Agent graph for session '{thread_id}'")
+        logger.info("Invoking travel graph")
         
         initial_state = {
             "user_request": user_goal,
             "messages": [],
-            "execution_plan": ExecutionPlan(tasks={}),
+            "execution_plan": Overwrite(ExecutionPlan(request_id=request_id or str(uuid4()))),
             "replan_count": 0,
-            "max_replan_attempts": 3,
+            "max_replan_attempts": max_replan_attempts,
             "execution_policy": policy.value if hasattr(policy, "value") else policy,
             "interrupt": None,
             "planner_context": PlannerContext(),
@@ -187,7 +229,6 @@ class CoordinatorAgent:
         config = {
             "configurable": {
                 "thread_id": thread_id,
-                "conversation_memory": self.memory,
                 "llm_client": self.llm_client,
                 "model_name": MODEL_NAME,
                 "response_agent": self.responder,
@@ -198,8 +239,31 @@ class CoordinatorAgent:
             }
         }
         
-        final_state = self.graph.invoke(initial_state, config)
+        with self._lock:
+            if thread_id in self._running:
+                raise RuntimeError("Conversation already executing")
+            memory = memory if memory is not None else self.get_memory(thread_id)
+            self._running.add(thread_id)
+        from app.core.llm import TRACE
+        trace = {"request_id":initial_state["execution_plan"].value.request_id, "attempts":[], "truncated":False}
+        token = TRACE.set(trace)
+        config["configurable"]["conversation_memory"] = memory
+        try:
+            ops.remaining()
+            final_state = self.graph.invoke(initial_state, config)
+        finally:
+            TRACE.reset(token)
+            # Only conversational context survives a turn. Do not retain tool snapshots.
+            with self._lock:
+                try:
+                    self.checkpoint_provider.get_checkpointer().delete_thread(thread_id)
+                    memory.trim()
+                finally:
+                    self._running.remove(thread_id)
+        trace["logical_calls"] = len({a["logical_id"] for a in trace["attempts"]})
+        trace["provider_attempts"] = sum(a["provider"] is not None for a in trace["attempts"])
         return {
+            "model_usage": trace,
             "final_response": final_state.get("final_response", ""),
             "execution_plan": final_state.get("execution_plan"),
             "planner_context": final_state.get("planner_context"),

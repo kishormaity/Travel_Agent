@@ -32,8 +32,10 @@ Rules:
 - Arguments must match the tool parameters.
 - Never invent tool names.
 - Never invent arguments.
-- AIRPORT CODES: Always use canonical 3-letter IATA codes. Udaipur is ALWAYS UDR (never use UDI). Jodhpur is JDH. Jaipur is JAI. Delhi is DEL.
+- AIRPORT CODES: Always use canonical 3-letter IATA codes. Udaipur uses UDR. Preserve an explicit UDI as a separate airport. Jodhpur is JDH. Jaipur is JAI. Delhi is DEL.
 - CITY SPELLINGS: Always use verified city spellings: 'Jodhpur' (never 'Jodhur'), 'Jaipur', 'Udaipur'.
+- For hotel searches retain supplied country and region, use the actual adult count and pass rooms only when explicitly requested. Children and infants need hotel confirmation.
+- Preserve explicit airport codes, including UDI. Udaipur uses UDR.
 - MANDATORY ATTRACTION DISCOVERY: For every destination in a trip plan, you MUST schedule a 'search_places' task for the DESTINATION city (e.g. arguments: {{"city": "Bengaluru"}} when destination is BLR/Bengaluru). Never schedule 'search_places' or 'search_hotels' for the origin/departure city (e.g. do NOT search places in Delhi when departing from Delhi). Attractions and hotels must ONLY be searched where the traveler is visiting.
 - PARALLEL CONCURRENCY & ZERO UNNECESSARY DEPENDENCIES: Independent discovery tools ('search_flights', 'search_hotels', 'search_places', 'get_current_weather', 'convert_currency') do NOT depend on each other. ALWAYS set "depends_on": [] for all of them so that LangGraph executes them simultaneously in parallel, minimizing request latency.
 - WEATHER FORECASTS: When scheduling weather tasks with 'get_current_weather', always pass 'start_date' and 'end_date' matching the user's requested travel dates (e.g. start_date='2026-11-20', end_date='2026-11-27') so that day-by-day weather for each day of the journey is retrieved.
@@ -116,7 +118,7 @@ Determine what needs to be done next to achieve the user's goal.
 CRITICAL INSTRUCTIONS FOR REPLANNING & TASK LINEAGE:
 1. PRESERVE COMPLETED TASKS: Tasks in execution history with status 'completed' have already succeeded. NEVER recreate or repeat completed flight or hotel searches. Their outputs are already saved.
 2. ONLY REPLAN FAILED OR PENDING TASKS: Generate tasks ONLY for actions that failed or genuinely new dependent tasks.
-3. AIRPORT CODES: Udaipur is ALWAYS UDR (do NOT use UDI). Jodhpur is JDH. Jaipur is JAI. Delhi is DEL.
+3. AIRPORT CODES: Udaipur uses UDR. Preserve an explicit UDI as a separate airport. Jodhpur is JDH. Jaipur is JAI. Delhi is DEL.
 4. CITY SPELLINGS: Correct typos like 'Jodhur' to 'Jodhpur'.
 5. Finished tasks in the history have their original global IDs (e.g. 1, 2, ...).
 6. The new tasks you generate will be assigned sequential IDs starting from {start_id}.

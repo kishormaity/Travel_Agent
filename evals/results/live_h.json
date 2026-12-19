@@ -1,0 +1,164 @@
+[
+  {
+    "goal": "Search return flights from Delhi DEL to Bengaluru BLR March 1 to March 5, 2027 for 2 adults.",
+    "attempts": [
+      {
+        "logical_id": "a66a0598cb7f4123a681025f04204777",
+        "purpose": "planner",
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b",
+        "attempt": 1,
+        "fallback": false,
+        "strategy": "json_object",
+        "estimated_input": 8996,
+        "output_limit": 4096,
+        "input_tokens": 2146,
+        "output_tokens": 434,
+        "total_tokens": 2580,
+        "outcome": "success",
+        "latency_ms": 2024.434,
+        "request_id": "phase-h-1"
+      }
+    ],
+    "request_id": "phase-h-1",
+    "tasks": [
+      {
+        "description": "Search return flights from Delhi to Bengaluru for 2 adults, departing 2027-03-01 and returning 2027-03-05",
+        "tool_name": "search_flights",
+        "arguments": {
+          "departure_iata": "DEL",
+          "arrival_iata": "BLR",
+          "flight_date": "2027-03-01",
+          "return_date": "2027-03-05",
+          "adults": 2,
+          "children": 0,
+          "infants": 0
+        },
+        "depends_on": [],
+        "priority": 1
+      },
+      {
+        "description": "Discover attractions, museums, lakes, and famous places in Bengaluru",
+        "tool_name": "search_places",
+        "arguments": {
+          "city": "Bengaluru"
+        },
+        "depends_on": [],
+        "priority": 2
+      }
+    ],
+    "valid": true,
+    "matched": true
+  },
+  {
+    "goal": "Find hotels in Kochi, Japan for two adults from 2027-03-01 to 2027-03-05.",
+    "attempts": [
+      {
+        "logical_id": "3f576570804c43c397a9fd97777e3e43",
+        "purpose": "planner",
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b",
+        "attempt": 1,
+        "fallback": false,
+        "strategy": "json_object",
+        "estimated_input": 8977,
+        "output_limit": 4096,
+        "input_tokens": 2147,
+        "output_tokens": 704,
+        "total_tokens": 2851,
+        "outcome": "success",
+        "latency_ms": 3293.56,
+        "request_id": "phase-h-2"
+      }
+    ],
+    "request_id": "phase-h-2",
+    "tasks": [
+      {
+        "description": "Search hotels in Kochi, Japan for two adults from 2027-03-01 to 2027-03-05",
+        "tool_name": "search_hotels",
+        "arguments": {
+          "city": "Kochi",
+          "check_in_date": "2027-03-01",
+          "check_out_date": "2027-03-05",
+          "adults": 2
+        },
+        "depends_on": [],
+        "priority": 1
+      },
+      {
+        "description": "Discover attractions, museums, lakes, and famous places in Kochi, Japan",
+        "tool_name": "search_places",
+        "arguments": {
+          "city": "Kochi"
+        },
+        "depends_on": [],
+        "priority": 1
+      }
+    ],
+    "valid": true,
+    "matched": false
+  },
+  {
+    "goal": "Convert USD 100 to INR.",
+    "attempts": [
+      {
+        "logical_id": "64da57914b3e42d4b3032c8272186351",
+        "purpose": "planner",
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b",
+        "attempt": 1,
+        "fallback": false,
+        "strategy": "json_object",
+        "estimated_input": 8927,
+        "output_limit": 4096,
+        "input_tokens": 2127,
+        "output_tokens": 206,
+        "total_tokens": 2333,
+        "outcome": "success",
+        "latency_ms": 888.126,
+        "request_id": "phase-h-3"
+      }
+    ],
+    "request_id": "phase-h-3",
+    "tasks": [
+      {
+        "description": "Convert 100 USD to INR",
+        "tool_name": "convert_currency",
+        "arguments": {
+          "amount": 100,
+          "from_currency": "USD",
+          "to_currency": "INR"
+        },
+        "depends_on": [],
+        "priority": 1
+      }
+    ],
+    "valid": true,
+    "matched": true
+  },
+  {
+    "goal": "Find hotels and attractions in Paris, France from 2027-03-01 to 2027-03-05.",
+    "attempts": [
+      {
+        "logical_id": "55edd12e66bf4fe382ba67d9094ded26",
+        "purpose": "planner",
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b",
+        "attempt": 1,
+        "fallback": false,
+        "strategy": "json_object",
+        "estimated_input": 8979,
+        "output_limit": 4096,
+        "input_tokens": null,
+        "output_tokens": null,
+        "total_tokens": null,
+        "outcome": "error",
+        "latency_ms": 121.966,
+        "request_id": "phase-h-4"
+      }
+    ],
+    "request_id": "phase-h-4",
+    "error": "RateLimitError",
+    "status": 429
+  }
+]

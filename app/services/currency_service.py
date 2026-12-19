@@ -1,3 +1,6 @@
+from app.core.provider_limits import check_response
+from app.core import operations as ops
+from app.schemas.pricing import positive
 import httpx
 from loguru import logger
 from app.config import CURRENCY_API_BASE_URL
@@ -29,15 +32,23 @@ class CurrencyService:
             Dictionary containing conversion result.
         """
 
-        if not from_currency.strip() or not to_currency.strip():
+        supported = "AUD BRL CAD CHF CNY CZK DKK EUR GBP HKD HUF IDR ILS INR ISK JPY KRW MXN MYR NOK NZD PHP PLN RON SEK SGD THB TRY USD ZAR".split()
+        from_currency = str(from_currency).strip().upper()
+        to_currency = str(to_currency).strip().upper()
+        if from_currency not in supported or to_currency not in supported:
             raise ValueError(
-                "Source and target currencies cannot be empty."
+                "Unsupported currency code."
             )
 
-        if amount <= 0:
+        if positive(amount) is None:
             raise ValueError(
                 "Amount must be greater than zero."
             )
+
+        if from_currency == to_currency:
+            return dict(amount=amount, from_currency=from_currency, to_currency=to_currency,
+                        converted_amount=amount, exchange_rate=1.0, provider=None,
+                        rate_type="identity", date=None)
 
         endpoint = f"{self.base_url}/latest"
 
@@ -50,25 +61,17 @@ class CurrencyService:
         try:
 
             with httpx.Client(
-                timeout=10.0,
-                follow_redirects=True,
+                timeout=ops.remaining(10.0),
+                follow_redirects=False,
             ) as client:
 
+                ops.travel_attempt("currency")
                 response = client.get(
                     endpoint,
                     params=params,
                 )
 
-                if response.status_code != 200:
-                    try:
-                        err_body = response.json()
-                        err_msg = err_body.get("message")
-                        if err_msg:
-                            raise Exception(f"Currency API error message: {err_msg}")
-                    except Exception as e:
-                        if "Currency API error message" in str(e):
-                            raise e
-
+                check_response(response)
                 response.raise_for_status()
 
                 data = response.json()
@@ -83,6 +86,9 @@ class CurrencyService:
 
                 converted_amount = validated.rates[to_currency.upper()]
 
+                if (validated.amount != amount or validated.base != from_currency
+                        or not positive(converted_amount) or not positive(converted_amount / amount)):
+                    raise ValueError("Invalid reference conversion")
                 logger.info(
                     f"Currency converted successfully: "
                     f"{amount} {from_currency.upper()} -> "
@@ -90,7 +96,7 @@ class CurrencyService:
                 )
 
                 return {
-                    "amount": validated.amount,
+                    "amount": amount, "rate_type": "daily_reference", "provider": "Frankfurter",
                     "from_currency": validated.base,
                     "to_currency": to_currency.upper(),
                     "converted_amount": converted_amount,
@@ -106,7 +112,7 @@ class CurrencyService:
 
             raise Exception(
                 f"Failed to convert {amount} {from_currency.upper()} to "
-                f"{to_currency.upper()}."
+                f"{to_currency.upper()} (HTTP {error.response.status_code})."
             ) from error
 
         except httpx.RequestError as error:

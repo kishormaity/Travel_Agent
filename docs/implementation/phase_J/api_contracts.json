@@ -1,0 +1,2457 @@
+{
+  "TripResponse": {
+    "properties": {
+      "trip_id": {
+        "title": "Trip Id",
+        "type": "string"
+      },
+      "conversation_id": {
+        "title": "Conversation Id",
+        "type": "string"
+      },
+      "destination": {
+        "title": "Destination",
+        "type": "string"
+      },
+      "origin": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Origin"
+      },
+      "budget": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Budget"
+      },
+      "currency": {
+        "title": "Currency",
+        "type": "string"
+      },
+      "days": {
+        "title": "Days",
+        "type": "integer"
+      },
+      "travelers": {
+        "title": "Travelers",
+        "type": "integer"
+      },
+      "status": {
+        "title": "Status",
+        "type": "string"
+      },
+      "itinerary_markdown": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Itinerary Markdown"
+      },
+      "structured_data": {
+        "additionalProperties": true,
+        "title": "Structured Data",
+        "type": "object"
+      },
+      "latency": {
+        "anyOf": [
+          {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Latency"
+      }
+    },
+    "required": [
+      "trip_id",
+      "conversation_id",
+      "destination",
+      "origin",
+      "budget",
+      "currency",
+      "days",
+      "travelers",
+      "status"
+    ],
+    "title": "TripResponse",
+    "type": "object"
+  },
+  "Capability": {
+    "$defs": {
+      "Provider": {
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "const": "travel.v1",
+            "default": "travel.v1",
+            "title": "Version",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "native_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Native Id"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "Provider",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "version": {
+        "const": "travel.v1",
+        "default": "travel.v1",
+        "title": "Version",
+        "type": "string"
+      },
+      "provider": {
+        "$ref": "#/$defs/Provider"
+      },
+      "operation": {
+        "enum": [
+          "flight_search",
+          "hotel_search",
+          "places",
+          "transport",
+          "route",
+          "matrix",
+          "ticket_search",
+          "weather",
+          "currency"
+        ],
+        "title": "Operation",
+        "type": "string"
+      },
+      "read_only": {
+        "const": true,
+        "default": true,
+        "title": "Read Only",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "provider",
+      "operation"
+    ],
+    "title": "Capability",
+    "type": "object"
+  },
+  "FlightOffer": {
+    "$defs": {
+      "FlightLayover": {
+        "description": "Represents a connection layover between segments.",
+        "properties": {
+          "airport": {
+            "title": "Airport",
+            "type": "string"
+          },
+          "duration_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Duration Minutes"
+          },
+          "duration_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Duration Seconds"
+          }
+        },
+        "required": [
+          "airport"
+        ],
+        "title": "FlightLayover",
+        "type": "object"
+      },
+      "FlightSegment": {
+        "description": "Represents an individual leg or flight segment.",
+        "properties": {
+          "carrier": {
+            "title": "Carrier",
+            "type": "string"
+          },
+          "carrier_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Carrier Code"
+          },
+          "flight_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Flight Number"
+          },
+          "aircraft": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Aircraft"
+          },
+          "origin": {
+            "title": "Origin",
+            "type": "string"
+          },
+          "destination": {
+            "title": "Destination",
+            "type": "string"
+          },
+          "departure_time": {
+            "title": "Departure Time",
+            "type": "string"
+          },
+          "departure_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Departure Date"
+          },
+          "departure_timezone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Departure Timezone"
+          },
+          "arrival_time": {
+            "title": "Arrival Time",
+            "type": "string"
+          },
+          "arrival_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Arrival Date"
+          },
+          "arrival_timezone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Arrival Timezone"
+          },
+          "duration_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Duration Minutes"
+          }
+        },
+        "required": [
+          "carrier",
+          "origin",
+          "destination",
+          "departure_time",
+          "arrival_time"
+        ],
+        "title": "FlightSegment",
+        "type": "object"
+      },
+      "NormalizedFlightOffer": {
+        "description": "Normalized flight offer representation preserving provider attribution and metadata.",
+        "properties": {
+          "provider": {
+            "default": "flight_octotrip",
+            "title": "Provider",
+            "type": "string"
+          },
+          "provider_flight_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Provider Flight Id"
+          },
+          "airline": {
+            "title": "Airline",
+            "type": "string"
+          },
+          "airline_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Airline Code"
+          },
+          "flight_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Flight Number"
+          },
+          "flight_numbers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Flight Numbers",
+            "type": "array"
+          },
+          "origin": {
+            "title": "Origin",
+            "type": "string"
+          },
+          "destination": {
+            "title": "Destination",
+            "type": "string"
+          },
+          "departure_time": {
+            "title": "Departure Time",
+            "type": "string"
+          },
+          "departure_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Departure Date"
+          },
+          "departure_timezone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Departure Timezone"
+          },
+          "arrival_time": {
+            "title": "Arrival Time",
+            "type": "string"
+          },
+          "arrival_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Arrival Date"
+          },
+          "arrival_timezone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Arrival Timezone"
+          },
+          "is_direct": {
+            "default": true,
+            "title": "Is Direct",
+            "type": "boolean"
+          },
+          "stops": {
+            "default": 0,
+            "title": "Stops",
+            "type": "integer"
+          },
+          "is_round_trip": {
+            "default": false,
+            "title": "Is Round Trip",
+            "type": "boolean"
+          },
+          "direction": {
+            "default": "outbound",
+            "title": "Direction",
+            "type": "string"
+          },
+          "journey_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Journey Label"
+          },
+          "is_lowest_price": {
+            "default": false,
+            "title": "Is Lowest Price",
+            "type": "boolean"
+          },
+          "is_overnight": {
+            "default": false,
+            "title": "Is Overnight",
+            "type": "boolean"
+          },
+          "date_change_days": {
+            "default": 0,
+            "title": "Date Change Days",
+            "type": "integer"
+          },
+          "segments": {
+            "items": {
+              "$ref": "#/$defs/FlightSegment"
+            },
+            "title": "Segments",
+            "type": "array"
+          },
+          "layovers": {
+            "items": {
+              "$ref": "#/$defs/FlightLayover"
+            },
+            "title": "Layovers",
+            "type": "array"
+          },
+          "inbound_segments": {
+            "items": {
+              "$ref": "#/$defs/FlightSegment"
+            },
+            "title": "Inbound Segments",
+            "type": "array"
+          },
+          "inbound_layovers": {
+            "items": {
+              "$ref": "#/$defs/FlightLayover"
+            },
+            "title": "Inbound Layovers",
+            "type": "array"
+          },
+          "outbound_duration_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Outbound Duration Minutes"
+          },
+          "inbound_duration_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Inbound Duration Minutes"
+          },
+          "outbound_duration_formatted": {
+            "default": "",
+            "title": "Outbound Duration Formatted",
+            "type": "string"
+          },
+          "inbound_duration_formatted": {
+            "default": "",
+            "title": "Inbound Duration Formatted",
+            "type": "string"
+          },
+          "outbound_airline": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Outbound Airline"
+          },
+          "inbound_airline": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Inbound Airline"
+          },
+          "return_origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Return Origin"
+          },
+          "return_destination": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Return Destination"
+          },
+          "return_departure_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Return Departure Time"
+          },
+          "return_departure_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Return Departure Date"
+          },
+          "return_arrival_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Return Arrival Time"
+          },
+          "return_arrival_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Return Arrival Date"
+          },
+          "outbound_stops": {
+            "default": 0,
+            "title": "Outbound Stops",
+            "type": "integer"
+          },
+          "inbound_stops": {
+            "default": 0,
+            "title": "Inbound Stops",
+            "type": "integer"
+          },
+          "total_stops": {
+            "default": 0,
+            "title": "Total Stops",
+            "type": "integer"
+          },
+          "total_round_trip_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Total Round Trip Price"
+          },
+          "route_match": {
+            "default": true,
+            "title": "Route Match",
+            "type": "boolean"
+          },
+          "airport_notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Airport Notes"
+          },
+          "duration_formatted": {
+            "default": "",
+            "title": "Duration Formatted",
+            "type": "string"
+          },
+          "total_duration_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Total Duration Minutes"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Price"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Currency"
+          },
+          "fare_scope": {
+            "default": "unknown",
+            "enum": [
+              "unknown",
+              "group",
+              "per_passenger"
+            ],
+            "title": "Fare Scope",
+            "type": "string"
+          },
+          "journey_scope": {
+            "default": "unknown",
+            "enum": [
+              "unknown",
+              "one_way",
+              "round_trip"
+            ],
+            "title": "Journey Scope",
+            "type": "string"
+          },
+          "price_source": {
+            "default": "unavailable",
+            "enum": [
+              "unavailable",
+              "retrieved",
+              "estimated"
+            ],
+            "title": "Price Source",
+            "type": "string"
+          },
+          "fare_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Fare Type"
+          },
+          "baggage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Baggage"
+          },
+          "cabin_baggage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Cabin Baggage"
+          },
+          "checked_baggage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Checked Baggage"
+          },
+          "outbound_baggage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Outbound Baggage"
+          },
+          "inbound_baggage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Inbound Baggage"
+          },
+          "outbound_cabin_baggage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Outbound Cabin Baggage"
+          },
+          "outbound_checked_baggage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Outbound Checked Baggage"
+          },
+          "inbound_cabin_baggage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Inbound Cabin Baggage"
+          },
+          "inbound_checked_baggage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Inbound Checked Baggage"
+          },
+          "passenger_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 1,
+            "title": "Passenger Count"
+          },
+          "adults": {
+            "default": 1,
+            "title": "Adults",
+            "type": "integer"
+          },
+          "children": {
+            "default": 0,
+            "title": "Children",
+            "type": "integer"
+          },
+          "infants": {
+            "default": 0,
+            "title": "Infants",
+            "type": "integer"
+          },
+          "booking_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Booking Url"
+          },
+          "is_bookable": {
+            "default": false,
+            "title": "Is Bookable",
+            "type": "boolean"
+          },
+          "price_verification_timestamp": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Price Verification Timestamp"
+          },
+          "missing_fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Fields",
+            "type": "array"
+          },
+          "rankings": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Rankings",
+            "type": "object"
+          },
+          "best_value_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Best Value Score"
+          },
+          "raw_metadata": {
+            "additionalProperties": true,
+            "title": "Raw Metadata",
+            "type": "object"
+          }
+        },
+        "required": [
+          "airline",
+          "origin",
+          "destination",
+          "departure_time",
+          "arrival_time"
+        ],
+        "title": "NormalizedFlightOffer",
+        "type": "object"
+      },
+      "Price": {
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "const": "travel.v1",
+            "default": "travel.v1",
+            "title": "Version",
+            "type": "string"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Amount"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Currency"
+          },
+          "scope": {
+            "default": "unknown",
+            "enum": [
+              "per_passenger",
+              "group",
+              "per_night",
+              "per_room",
+              "room_night",
+              "complete_stay",
+              "unknown"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Quantity"
+          },
+          "travelers": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Travelers"
+          },
+          "taxes": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Taxes"
+          },
+          "mandatory_fees": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Mandatory Fees"
+          },
+          "all_in": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "All In"
+          }
+        },
+        "title": "Price",
+        "type": "object"
+      },
+      "Provenance": {
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "const": "travel.v1",
+            "default": "travel.v1",
+            "title": "Version",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/$defs/Provider"
+          },
+          "retrieved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Retrieved At"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Expires At"
+          },
+          "kind": {
+            "default": "unknown",
+            "enum": [
+              "retrieved",
+              "cached",
+              "estimated",
+              "unknown"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "title": "Provenance",
+        "type": "object"
+      },
+      "Provider": {
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "const": "travel.v1",
+            "default": "travel.v1",
+            "title": "Version",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "native_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Native Id"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "Provider",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "version": {
+        "const": "travel.v1",
+        "default": "travel.v1",
+        "title": "Version",
+        "type": "string"
+      },
+      "provenance": {
+        "$ref": "#/$defs/Provenance"
+      },
+      "price": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Price"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "availability": {
+        "default": "unknown",
+        "enum": [
+          "available",
+          "unavailable",
+          "unknown"
+        ],
+        "title": "Availability",
+        "type": "string"
+      },
+      "flight": {
+        "$ref": "#/$defs/NormalizedFlightOffer"
+      }
+    },
+    "required": [
+      "provenance",
+      "flight"
+    ],
+    "title": "FlightOffer",
+    "type": "object"
+  },
+  "HotelOffer": {
+    "$defs": {
+      "Location": {
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "const": "travel.v1",
+            "default": "travel.v1",
+            "title": "Version",
+            "type": "string"
+          },
+          "city": {
+            "title": "City",
+            "type": "string"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Country"
+          },
+          "region": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Region"
+          },
+          "latitude": {
+            "anyOf": [
+              {
+                "maximum": 90,
+                "minimum": -90,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Latitude"
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "maximum": 180,
+                "minimum": -180,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Longitude"
+          }
+        },
+        "required": [
+          "city"
+        ],
+        "title": "Location",
+        "type": "object"
+      },
+      "Occupancy": {
+        "properties": {
+          "adults": {
+            "maximum": 9,
+            "minimum": 1,
+            "title": "Adults",
+            "type": "integer"
+          },
+          "requested_rooms": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Requested Rooms"
+          },
+          "children": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Children",
+            "type": "integer"
+          },
+          "infants": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Infants",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "adults"
+        ],
+        "title": "Occupancy",
+        "type": "object"
+      },
+      "Price": {
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "const": "travel.v1",
+            "default": "travel.v1",
+            "title": "Version",
+            "type": "string"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Amount"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Currency"
+          },
+          "scope": {
+            "default": "unknown",
+            "enum": [
+              "per_passenger",
+              "group",
+              "per_night",
+              "per_room",
+              "room_night",
+              "complete_stay",
+              "unknown"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Quantity"
+          },
+          "travelers": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Travelers"
+          },
+          "taxes": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Taxes"
+          },
+          "mandatory_fees": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Mandatory Fees"
+          },
+          "all_in": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "All In"
+          }
+        },
+        "title": "Price",
+        "type": "object"
+      },
+      "Provenance": {
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "const": "travel.v1",
+            "default": "travel.v1",
+            "title": "Version",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/$defs/Provider"
+          },
+          "retrieved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Retrieved At"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Expires At"
+          },
+          "kind": {
+            "default": "unknown",
+            "enum": [
+              "retrieved",
+              "cached",
+              "estimated",
+              "unknown"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "title": "Provenance",
+        "type": "object"
+      },
+      "Provider": {
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "const": "travel.v1",
+            "default": "travel.v1",
+            "title": "Version",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "native_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Native Id"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "Provider",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "version": {
+        "const": "travel.v1",
+        "default": "travel.v1",
+        "title": "Version",
+        "type": "string"
+      },
+      "provenance": {
+        "$ref": "#/$defs/Provenance"
+      },
+      "price": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Price"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "availability": {
+        "default": "unknown",
+        "enum": [
+          "available",
+          "unavailable",
+          "unknown"
+        ],
+        "title": "Availability",
+        "type": "string"
+      },
+      "location": {
+        "$ref": "#/$defs/Location"
+      },
+      "occupancy": {
+        "$ref": "#/$defs/Occupancy"
+      },
+      "check_in": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Check In"
+      },
+      "check_out": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Check Out"
+      }
+    },
+    "required": [
+      "provenance",
+      "location",
+      "occupancy"
+    ],
+    "title": "HotelOffer",
+    "type": "object"
+  },
+  "Experience": {
+    "$defs": {
+      "Location": {
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "const": "travel.v1",
+            "default": "travel.v1",
+            "title": "Version",
+            "type": "string"
+          },
+          "city": {
+            "title": "City",
+            "type": "string"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Country"
+          },
+          "region": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Region"
+          },
+          "latitude": {
+            "anyOf": [
+              {
+                "maximum": 90,
+                "minimum": -90,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Latitude"
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "maximum": 180,
+                "minimum": -180,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Longitude"
+          }
+        },
+        "required": [
+          "city"
+        ],
+        "title": "Location",
+        "type": "object"
+      },
+      "Price": {
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "const": "travel.v1",
+            "default": "travel.v1",
+            "title": "Version",
+            "type": "string"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Amount"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Currency"
+          },
+          "scope": {
+            "default": "unknown",
+            "enum": [
+              "per_passenger",
+              "group",
+              "per_night",
+              "per_room",
+              "room_night",
+              "complete_stay",
+              "unknown"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Quantity"
+          },
+          "travelers": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Travelers"
+          },
+          "taxes": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Taxes"
+          },
+          "mandatory_fees": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Mandatory Fees"
+          },
+          "all_in": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "All In"
+          }
+        },
+        "title": "Price",
+        "type": "object"
+      },
+      "Provenance": {
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "const": "travel.v1",
+            "default": "travel.v1",
+            "title": "Version",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/$defs/Provider"
+          },
+          "retrieved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Retrieved At"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Expires At"
+          },
+          "kind": {
+            "default": "unknown",
+            "enum": [
+              "retrieved",
+              "cached",
+              "estimated",
+              "unknown"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "title": "Provenance",
+        "type": "object"
+      },
+      "Provider": {
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "const": "travel.v1",
+            "default": "travel.v1",
+            "title": "Version",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "native_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Native Id"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "Provider",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "version": {
+        "const": "travel.v1",
+        "default": "travel.v1",
+        "title": "Version",
+        "type": "string"
+      },
+      "provenance": {
+        "$ref": "#/$defs/Provenance"
+      },
+      "price": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Price"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "availability": {
+        "default": "unknown",
+        "enum": [
+          "available",
+          "unavailable",
+          "unknown"
+        ],
+        "title": "Availability",
+        "type": "string"
+      },
+      "location": {
+        "$ref": "#/$defs/Location"
+      },
+      "name": {
+        "title": "Name",
+        "type": "string"
+      },
+      "duration_minutes": {
+        "anyOf": [
+          {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Duration Minutes"
+      },
+      "slot": {
+        "anyOf": [
+          {
+            "format": "date-time",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Slot"
+      }
+    },
+    "required": [
+      "provenance",
+      "location",
+      "name"
+    ],
+    "title": "Experience",
+    "type": "object"
+  },
+  "Transportation": {
+    "$defs": {
+      "Location": {
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "const": "travel.v1",
+            "default": "travel.v1",
+            "title": "Version",
+            "type": "string"
+          },
+          "city": {
+            "title": "City",
+            "type": "string"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Country"
+          },
+          "region": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Region"
+          },
+          "latitude": {
+            "anyOf": [
+              {
+                "maximum": 90,
+                "minimum": -90,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Latitude"
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "maximum": 180,
+                "minimum": -180,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Longitude"
+          }
+        },
+        "required": [
+          "city"
+        ],
+        "title": "Location",
+        "type": "object"
+      },
+      "Price": {
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "const": "travel.v1",
+            "default": "travel.v1",
+            "title": "Version",
+            "type": "string"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Amount"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Currency"
+          },
+          "scope": {
+            "default": "unknown",
+            "enum": [
+              "per_passenger",
+              "group",
+              "per_night",
+              "per_room",
+              "room_night",
+              "complete_stay",
+              "unknown"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Quantity"
+          },
+          "travelers": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Travelers"
+          },
+          "taxes": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Taxes"
+          },
+          "mandatory_fees": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Mandatory Fees"
+          },
+          "all_in": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "All In"
+          }
+        },
+        "title": "Price",
+        "type": "object"
+      },
+      "Provenance": {
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "const": "travel.v1",
+            "default": "travel.v1",
+            "title": "Version",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/$defs/Provider"
+          },
+          "retrieved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Retrieved At"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Expires At"
+          },
+          "kind": {
+            "default": "unknown",
+            "enum": [
+              "retrieved",
+              "cached",
+              "estimated",
+              "unknown"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "title": "Provenance",
+        "type": "object"
+      },
+      "Provider": {
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "const": "travel.v1",
+            "default": "travel.v1",
+            "title": "Version",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "native_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Native Id"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "Provider",
+        "type": "object"
+      },
+      "Route": {
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "const": "travel.v1",
+            "default": "travel.v1",
+            "title": "Version",
+            "type": "string"
+          },
+          "origin": {
+            "$ref": "#/$defs/Location"
+          },
+          "destination": {
+            "$ref": "#/$defs/Location"
+          },
+          "duration_minutes": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Duration Minutes"
+          },
+          "provenance": {
+            "$ref": "#/$defs/Provenance"
+          }
+        },
+        "required": [
+          "origin",
+          "destination",
+          "provenance"
+        ],
+        "title": "Route",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "version": {
+        "const": "travel.v1",
+        "default": "travel.v1",
+        "title": "Version",
+        "type": "string"
+      },
+      "provenance": {
+        "$ref": "#/$defs/Provenance"
+      },
+      "price": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Price"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "availability": {
+        "default": "unknown",
+        "enum": [
+          "available",
+          "unavailable",
+          "unknown"
+        ],
+        "title": "Availability",
+        "type": "string"
+      },
+      "route": {
+        "$ref": "#/$defs/Route"
+      },
+      "mode": {
+        "title": "Mode",
+        "type": "string"
+      }
+    },
+    "required": [
+      "provenance",
+      "route",
+      "mode"
+    ],
+    "title": "Transportation",
+    "type": "object"
+  },
+  "outcomes": [
+    "found",
+    "empty",
+    "incomplete",
+    "failed",
+    "quota_exhausted",
+    "timeout"
+  ]
+}

@@ -1,3 +1,5 @@
+from app.core import operations as ops
+from app.core.provider_limits import check_response
 from typing import Optional, List, Dict, Any
 from loguru import logger
 from langchain_core.tools import tool
@@ -7,8 +9,19 @@ from app.schemas.tool_result import ToolResult
 _places_service = PlacesService()
 
 
+from app.schemas.pricing import positive
+
+
+def rating_text(row):
+    rating = positive(row.get("rating"))
+    scale = positive(row.get("rating_scale"))
+    if not rating:
+        return "Rating unavailable"
+    return f"Rating: {rating:g}" + (f"/{scale:g}" if scale else "")
+
+
 def format_places_cli_table(places: List[Dict[str, Any]], city: str, provider: Optional[str] = None) -> str:
-    """Format discovered famous attractions into a clean, human-readable list with 5-star ratings and provider details for the CLI terminal."""
+    """Format discovered famous attractions into a clean, human-readable list with available ratings and provider details for the CLI terminal."""
     if not provider and places:
         first_src = places[0].get("data_source") or places[0].get("provider")
         if first_src == "apify_mcp" or "apify" in str(first_src).lower():
@@ -18,21 +31,14 @@ def format_places_cli_table(places: List[Dict[str, Any]], city: str, provider: O
     if not provider:
         provider = "Geoapify Places API (Fallback from Apify MCP)"
 
-    avg_rating = sum(float(p.get("rating", 5.0)) for p in places) / len(places) if places else 5.0
-    rating_label = "Rated 5.0/5 ⭐" if all(float(p.get("rating", 5.0)) == 5.0 for p in places) else f"Top Rated (avg {avg_rating:.1f}/5 ⭐)"
     lines = [
-        f"📍 [DESTINATION ATTRACTIONS & FAMOUS PLACES] -> {city.upper()} ({len(places)} Famous Landmarks · {rating_label})",
+        f"📍 [DESTINATION ATTRACTIONS & FAMOUS PLACES] -> {city.upper()} ({len(places)} Famous Landmarks)",
         f"🔌 Source Provider / MCP: {provider}",
         f"{'-' * 80}",
     ]
     for idx, p in enumerate(places, start=1):
         name = p.get("name") or p.get("property_name") or "Unnamed Landmark"
-        rating = p.get("rating", 5.0)
-        try:
-            rating_num = float(rating)
-        except (ValueError, TypeError):
-            rating_num = 5.0
-        rating_str = f"Rating: {rating_num:.1f}/5 ⭐"
+        rating_str = rating_text(p)
 
         raw_cats = p.get("categories") or []
         clean_cats = [
@@ -88,11 +94,13 @@ def _normalize_apify_attractions(raw_data: Any, city: str, limit: Optional[int] 
             if status == "RUNNING" and run_id:
                 logger.info(f"Apify Actor run '{run_id}' is executing. Waiting for dataset completion...")
                 try:
+                    ops.travel_attempt("apify")
                     run_resp = httpx.get(
                         f"https://api.apify.com/v2/actor-runs/{run_id}?waitForFinish=60",
                         headers=headers,
-                        timeout=65.0,
+                        timeout=ops.remaining(65.0),
                     )
+                    check_response(run_resp)
                     if run_resp.status_code == 200:
                         run_data = run_resp.json().get("data", {})
                         dataset_id = run_data.get("defaultDatasetId") or dataset_id
@@ -101,11 +109,13 @@ def _normalize_apify_attractions(raw_data: Any, city: str, limit: Optional[int] 
 
             if dataset_id:
                 logger.info(f"Fetching {city} items from Apify dataset '{dataset_id}'...")
+                ops.travel_attempt("apify")
                 res = httpx.get(
                     f"https://api.apify.com/v2/datasets/{dataset_id}/items",
                     headers=headers,
-                    timeout=20.0,
+                    timeout=ops.remaining(20.0),
                 )
+                check_response(res)
                 if res.status_code == 200:
                     ds_items = res.json()
                     if isinstance(ds_items, list) and ds_items:
@@ -139,23 +149,19 @@ def _normalize_apify_attractions(raw_data: Any, city: str, limit: Optional[int] 
             continue
         seen.add(name_key)
 
-        rating_val = item.get("rating") or item.get("stars") or 5.0
-        try:
-            rating_num = float(rating_val)
-        except (ValueError, TypeError):
-            rating_num = 5.0
-
+        scale = positive(item.get("ratingScale"))
+        rating = positive(item.get("rating") if "rating" in item else item.get("totalScore"))
+        if rating and rating > (scale or 5):
+            rating = None
         raw_categories = item.get("categories") or ([item.get("category")] if item.get("category") else ["tourist attractions"])
         if isinstance(raw_categories, str):
             raw_categories = [raw_categories]
 
         normalized.append({
             "name": clean_name,
-            "rating": rating_num,
-            "rating_text": f"{rating_num:.1f}/5 ⭐",
-            "star_rating": int(round(rating_num)),
-            "is_famous": True,
-            "fame_tier": f"Famous Landmark · Rated {rating_num:.1f}/5 ⭐",
+            "rating": rating, "rating_scale": scale,
+            "reviews": item.get("reviewsCount", item.get("reviews")),
+            "rating_text": rating_text(dict(rating=rating, rating_scale=scale)),
             "address": item.get("address") or item.get("formattedAddress") or f"{clean_name}, {city}",
             "city": city,
             "latitude": item.get("latitude") or item.get("lat"),
@@ -164,7 +170,7 @@ def _normalize_apify_attractions(raw_data: Any, city: str, limit: Optional[int] 
             "data_source": "apify_mcp",
         })
 
-    normalized.sort(key=lambda x: x["rating"], reverse=True)
+    normalized.sort(key=lambda x: (x["rating"] or 0), reverse=True)
     return normalized[:limit] if limit is not None else normalized
 
 
@@ -177,7 +183,7 @@ def search_places(city: str, category: str = "tourism.sights", limit: Optional[i
 
     # 1. PRIMARY PROVIDER: Apify MCP Server (happitap/city-tourism-attractions-finder)
     from app.core.config import settings
-    if not settings.clean_apify_token:
+    if not settings.provider_enabled("apify") or not settings.clean_apify_token:
         logger.info(
             "ℹ️  [Apify MCP Notice] 'APIFY_TOKEN' is not configured in .env. "
             "Apify MCP server requires an Apify API token (HTTP 401). "
@@ -240,7 +246,7 @@ def search_places(city: str, category: str = "tourism.sights", limit: Optional[i
         except Exception as exc:
             logger.warning(f"Apify MCP Server (Primary) call skipped or failed ({exc}). Activating Fallback: Geoapify Places API.")
 
-    # 2. RESILIENT FALLBACK: Geoapify Places Service with verified fame ranking and 5-star rating
+    # 2. RESILIENT FALLBACK: Geoapify Places Service with fame ranking
     logger.info(f"[Fallback Provider] Executing Geoapify Places API for '{city}' famous landmarks...")
     data = _places_service.search_places(
         city=city,

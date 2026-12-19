@@ -1,62 +1,21 @@
-"use client";
+"use client"
+import {useEffect,useRef} from "react"
+import {Loader2} from "lucide-react"
+import {useTripStore} from "../store/useTripStore"
 
-import React from "react";
-import { Loader2, CheckCircle2, AlertCircle, Compass } from "lucide-react";
-import { useTripStore } from "../store/useTripStore";
-
-export function ProgressModal() {
-  const { isLoading, currentProgressMessage, progressEvents } = useTripStore();
-
-  if (!isLoading) return null;
-
-  return (
-    <div className="fixed inset-0 z-50 bg-stone-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl border border-stone-200/90 shadow-2xl p-6 sm:p-8 max-w-lg w-full space-y-5 animate-in fade-in zoom-in-95 duration-200">
-        <div className="flex items-center gap-3 pb-3 border-b border-stone-100">
-          <div className="h-10 w-10 rounded-xl bg-emerald-50 text-[#1B4332] flex items-center justify-center">
-            <Compass className="h-5 w-5 animate-spin" />
-          </div>
-          <div>
-            <h3 className="text-base font-semibold text-stone-900">
-              Wayfarer Agent Orchestration
-            </h3>
-            <p className="text-xs text-stone-500">
-              Coordinating LangGraph DAG tasks & Remote MCP tools
-            </p>
-          </div>
-        </div>
-
-        {/* Current task marquee */}
-        <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200/60 flex items-center gap-2.5 text-xs text-emerald-950 font-medium">
-          <Loader2 className="h-4 w-4 animate-spin text-emerald-700 shrink-0" />
-          <span className="truncate">{currentProgressMessage || "Executing planner DAG..."}</span>
-        </div>
-
-        {/* Task history feed */}
-        <div className="space-y-2 max-h-56 overflow-y-auto pr-1 text-xs">
-          {progressEvents.map((evt, idx) => (
-            <div
-              key={idx}
-              className="flex items-start justify-between gap-2 p-2 rounded-lg bg-stone-50 border border-stone-100 text-stone-700"
-            >
-              <div className="flex items-center gap-2 truncate">
-                {evt.status === "completed" ? (
-                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                ) : (
-                  <Loader2 className="h-3.5 w-3.5 text-stone-400 animate-spin shrink-0" />
-                )}
-                <span className="truncate">{evt.description}</span>
-              </div>
-              {evt.execution_time && (
-                <span className="text-[10px] text-stone-400 shrink-0 font-mono">
-                  {evt.execution_time.toFixed(1)}s
-                </span>
-              )}
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
+export function ProgressModal(){
+  const {isLoading,progress,cancel,trip}=useTripStore()
+  const ref=useRef<HTMLDialogElement>(null)
+  useEffect(()=>{
+    const dialog=ref.current
+    if(isLoading)dialog?.showModal()
+    return ()=>dialog?.close()
+  },[isLoading])
+  return <dialog ref={ref} aria-labelledby="loading" onCancel={e=>{e.preventDefault();cancel()}}
+    className="m-auto p-8 rounded-2xl text-center max-w-sm w-[90%] shadow-xl">
+    <Loader2 className="mx-auto motion-safe:animate-spin text-emerald-800 mb-3"/>
+    <h2 id="loading" role="status" className="font-semibold">{progress?progress.description+" · "+progress.status:trip?"Updating your trip…":"Planning your trip…"}</h2>
+    <p className="text-sm text-stone-600 my-4">If you cancel, work may continue on the server.</p>
+    <button className="rounded-lg border px-4 py-2" onClick={()=>cancel()}>Cancel</button>
+  </dialog>
 }
-

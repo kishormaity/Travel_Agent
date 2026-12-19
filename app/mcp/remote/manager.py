@@ -1,3 +1,4 @@
+from app.core import operations as ops
 """
 Remote Hosted MCP Client Manager.
 Uses MultiServerMCPClient from langchain-mcp-adapters to connect to remote hosted
@@ -13,8 +14,7 @@ from langchain_core.tools import BaseTool
 from app.core.config import settings
 from app.mcp.remote.permissions import (
     is_remote_tool_permitted,
-    requires_human_confirmation,
-    REMOTE_AGENT_TOOL_PERMISSIONS,
+    ALIASES,
 )
 
 
@@ -36,15 +36,36 @@ class RemoteMCPClientManager:
         self._client: Any = None
         self._tools_cache: Dict[str, BaseTool] = {}
         self._initialized: bool = False
-        self._provider_status: Dict[str, Dict[str, Any]] = {
-            "maqami": {"status": "uninitialized", "url": settings.maqami_mcp_url, "tools_count": 0},
-            "ticketlens": {"status": "uninitialized", "url": settings.ticketlens_mcp_url, "tools_count": 0},
-            "fli": {"status": "uninitialized", "url": settings.fli_mcp_url, "tools_count": 0},
-            "flight_octotrip": {"status": "uninitialized", "url": settings.octotrip_mcp_url, "tools_count": 0},
-            "obo": {"status": "uninitialized", "url": settings.obo_mcp_url, "tools_count": 0},
-            "hasdata": {"status": "uninitialized", "url": settings.hasdata_mcp_url, "tools_count": 0},
-            "apify": {"status": "uninitialized", "url": settings.apify_mcp_url, "tools_count": 0},
-        }
+        import threading
+        self._provider_status = {}
+        self._gate = threading.Lock()
+        self._loop = self._thread = self._discovery = None
+        self._refresh = 0.0
+
+    def _submit(self, factory):
+        """One loop owns async transport work for sync callers and lifespan discovery."""
+        import threading
+        with self._gate:
+            if not self._loop:
+                loop = asyncio.new_event_loop()
+                def serve():
+                    asyncio.set_event_loop(loop)
+                    try:
+                        loop.run_forever()
+                    finally:
+                        pending = asyncio.all_tasks(loop)
+                        for task in pending:
+                            task.cancel()
+                        if pending:
+                            loop.run_until_complete(asyncio.wait(pending,timeout=1))
+                        loop.run_until_complete(loop.shutdown_asyncgens())
+                        loop.close()
+                self._loop = loop
+                self._thread = threading.Thread(target=serve,daemon=True,name="wayfarer-mcp")
+                self._thread.start()
+            if self._thread is threading.current_thread():
+                raise RuntimeError("Use async MCP calls on the owner loop")
+            return asyncio.run_coroutine_threadsafe(factory(),self._loop)
 
     def _build_client(self):
         """Build MultiServerMCPClient configured with remote connections."""
@@ -156,95 +177,87 @@ class RemoteMCPClientManager:
             }
 
         logger.info(f"Configuring MultiServerMCPClient with servers: {list(connections.keys())}")
+        connections = {n:c for n,c in connections.items() if settings.provider_enabled(n)}
+        for conn in connections.values():
+            conn["timeout"] = min(20.0,conn["timeout"])
+            conn["sse_read_timeout"] = conn["timeout"]
         return MultiServerMCPClient(connections, tool_name_prefix=True)
 
-    async def initialize(self) -> None:
-        """
-        Discover tools from remote MCP servers at application startup.
-        Caches discovered tools to prevent discovery on every request.
-        """
-        if self._initialized:
-            return
+    async def initialize(self):
+        await asyncio.wrap_future(self._submit(self._ensure))
 
-        try:
-            self._client = self._build_client()
-            if self._client is None:
+    async def _ensure(self):
+        if self._initialized and time.monotonic() < self._refresh:
+            return
+        if self._discovery is None:
+            self._discovery = asyncio.Lock()
+        async with self._discovery:
+            if self._initialized and time.monotonic() < self._refresh:
+                return
+            try:
+                client = self._build_client()
+            except Exception:
+                self._provider_status = {"configuration":{"status":"degraded","tools_count":0}}
+                self._refresh = time.monotonic()+30
                 self._initialized = True
+                self._tools_cache = {}
+                ops.record("degraded")
                 return
 
-            logger.info("Discovering tools from remote hosted MCP servers (Fli, OctoTrip, MAQAMI, TicketLens, OBO, HasData)...")
-            self._tools_cache = {}
-
-            # Discover per-server so one unavailable provider (e.g. offline local Fli) does not fail the others
-            for server_name, conn in self._client.connections.items():
+            async def discover(name):
+                if not settings.provider_enabled(name):
+                    return name, []
                 try:
-                    server_tools = await asyncio.wait_for(
-                        self._client.get_tools(server_name=server_name),
-                        timeout=12.0,
-                    )
-                    for t in server_tools:
-                        self._tools_cache[t.name] = t
-                    self._provider_status[server_name] = {
-                        "status": "connected" if server_tools else "degraded",
-                        "url": conn.get("url", ""),
-                        "tools_count": len(server_tools),
-                    }
-                except Exception as se:
-                    err_msg = str(se).strip() or type(se).__name__
-                    logger.warning(f"Could not connect to MCP provider '{server_name}': {err_msg}")
-                    self._provider_status[server_name] = {
-                        "status": f"offline: {err_msg}",
-                        "url": conn.get("url", ""),
-                        "tools_count": 0,
-                    }
+                    from app.core.provider_limits import limits
+                    limits.reserve(name.removeprefix("flight_"))
+                    cap = ops.remaining(8)
+                    return name,await asyncio.wait_for(client.get_tools(server_name=name),cap)
+                except Exception as error:
+                    if getattr(getattr(error,"response",None),"status_code",None)==429:
+                        event = ops.quota_event.get()
+                        if event is not None:
+                            event.set()
+                    return name,[]
 
-            self._initialized = True
-            fli_cnt = self._provider_status.get("fli", {}).get("tools_count", 0)
-            octo_cnt = self._provider_status.get("flight_octotrip", {}).get("tools_count", 0)
-            maqami_cnt = self._provider_status.get("maqami", {}).get("tools_count", 0)
-            ticket_cnt = self._provider_status.get("ticketlens", {}).get("tools_count", 0)
-            obo_cnt = self._provider_status.get("obo", {}).get("tools_count", 0)
-            logger.info(
-                f"Remote MCP discovery completed: {len(self._tools_cache)} tools cached "
-                f"(Fli: {fli_cnt}, Flight OctoTrip: {octo_cnt}, MAQAMI: {maqami_cnt}, "
-                f"TicketLens: {ticket_cnt}, OBO: {obo_cnt})"
-            )
-        except Exception as e:
-            logger.warning(
-                f"Could not initialize remote hosted MCP providers ({e}). "
-                "Operating with local travel services and tools."
-            )
+            results = await asyncio.gather(*(discover(n) for n in client.connections)) if client else []
+            cache, duplicates, status = {},set(),{}
+            for name, tools in results:
+                status[name] = dict(status="connected" if tools else "degraded",tools_count=len(tools))
+                for tool in tools:
+                    if not tool.name.startswith(name+"_") or tool.name in duplicates:
+                        continue
+                    if tool.name in cache:
+                        duplicates.add(tool.name)
+                        del cache[tool.name]
+                    else:
+                        cache[tool.name] = tool
+            degraded = any(not t for _,t in results)
+            if degraded:
+                ops.record("degraded")
+            self._provider_status, self._tools_cache, self._client = status,cache,client
+            self._refresh = time.monotonic()+(30 if degraded else 600)
             self._initialized = True
 
-    def ensure_initialized(self) -> None:
-        """Synchronously ensures that remote tools discovery has occurred."""
-        if self._initialized:
+    def ensure_initialized(self):
+        if self._initialized and (not self._refresh or time.monotonic()<self._refresh):
             return
+        cap = ops.remaining(9)
+        future = self._submit(self._ensure)
         try:
-            try:
-                loop = asyncio.get_running_loop()
-            except RuntimeError:
-                loop = None
-
-            if loop and loop.is_running():
-                import concurrent.futures
-                with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-                    pool.submit(asyncio.run, self.initialize()).result()
-            else:
-                asyncio.run(self.initialize())
-        except Exception as e:
-            logger.warning(f"Could not complete ensure_initialized: {e}")
+            future.result(timeout=cap)
+        except TimeoutError:
+            future.cancel()
+            raise
 
     def get_tools_for_agent(self, agent_name: str) -> List[BaseTool]:
         """Returns the subset of cached remote MCP tools permitted for a specific agent."""
-        if not self._initialized:
-            self.ensure_initialized()
+        self.ensure_initialized()
         if not self._tools_cache:
             return []
 
         permitted_tools = []
         for tool_name, tool_obj in self._tools_cache.items():
-            if is_remote_tool_permitted(agent_name, tool_name):
+            if settings.provider_enabled(tool_name) and is_remote_tool_permitted(agent_name, tool_name):
                 permitted_tools.append(tool_obj)
         return permitted_tools
 
@@ -255,69 +268,63 @@ class RemoteMCPClientManager:
         arguments: Dict[str, Any],
         user_confirmed: bool = False,
     ) -> Dict[str, Any]:
-        """
-        Asynchronously invoke a remote MCP tool with security guardrails:
-        1. Agent permission verification
-        2. Human-in-the-loop verification for irreversible operations
-        3. Exception and timeout handling
-        """
-        # 1. Security: Permission check
-        if not is_remote_tool_permitted(agent_name, tool_name):
-            err_msg = f"Security Violation: Agent '{agent_name}' is not authorized to call '{tool_name}'"
-            logger.warning(err_msg)
-            return {"success": False, "error": err_msg, "security_violation": True}
+        """Resolve and authorize one registered read-only operation. Confirmation grants no rights."""
+        denied = {"success": False, "error": "Operation denied", "security_violation": True}
+        candidates = (tool_name, *ALIASES.get(tool_name, ()))
+        matches = [(key, self._tools_cache[key]) for key in candidates if key in self._tools_cache]
+        if len(matches) != 1:
+            return denied
+        canonical, tool = matches[0]
+        if not settings.provider_enabled(canonical) or not settings.provider_enabled(tool_name):
+            return {"success":False,"error":"Provider disabled"}
+        if (getattr(tool, "name", canonical) != canonical
+                or not is_remote_tool_permitted(agent_name, canonical)
+                or not is_remote_tool_permitted(agent_name, tool_name)):
+            return denied
 
-        # 2. Security: Human-in-the-loop confirmation check
-        if requires_human_confirmation(tool_name) and not user_confirmed:
-            warning_msg = (
-                f"Confirmation Required: Tool '{tool_name}' performs an irreversible action "
-                "(booking, payment, or cancellation). Explicit user confirmation is required before proceeding."
-            )
-            logger.info(f"[{agent_name}] Blocked unconfirmed execution of sensitive tool '{tool_name}'")
-            return {
-                "success": False,
-                "requires_confirmation": True,
-                "error": warning_msg,
-                "tool_name": tool_name,
-                "arguments": arguments,
-            }
-
-        # 3. Lookup tool
-        tool = self._tools_cache.get(tool_name)
-        if not tool:
-            # Handle potential double prefix from server-side tool names (e.g. hasdata_hasdata_*)
-            if f"hasdata_{tool_name}" in self._tools_cache:
-                tool = self._tools_cache[f"hasdata_{tool_name}"]
-                tool_name = f"hasdata_{tool_name}"
-            elif tool_name.startswith("hasdata_hasdata_") and tool_name[8:] in self._tools_cache:
-                tool = self._tools_cache[tool_name[8:]]
-                tool_name = tool_name[8:]
-            elif "apify" in tool_name.lower() or "happitap" in tool_name.lower():
-                # Flexible lookup for apify city tourism attraction tools
-                for cached_name, cached_tool in self._tools_cache.items():
-                    if "attraction" in cached_name.lower() or "happitap" in cached_name.lower():
-                        tool = cached_tool
-                        tool_name = cached_name
-                        break
-
-        if not tool:
-            err_msg = f"Remote MCP tool '{tool_name}' not available or provider offline"
-            logger.warning(err_msg)
-            return {"success": False, "error": err_msg}
-
-        # 4. Invoke tool
-        logger.info(f"[{agent_name}] Calling remote MCP tool '{tool_name}'")
-        t0 = time.time()
         try:
-            # LangChain BaseTool ainvoke
-            result = await tool.ainvoke(arguments)
-            duration_ms = (time.time() - t0) * 1000.0
+            import json
+            from jsonschema import validators
+            from referencing import Registry
+
+            if not isinstance(arguments, dict) or len(json.dumps(arguments, allow_nan=False)) > 16384:
+                return denied
+            schema = tool.args_schema
+            if isinstance(schema, dict):
+                # An empty registry prevents remote schema resolution.
+                validator = validators.validator_for(schema)
+                validator.check_schema(schema)
+                validator(schema, registry=Registry()).validate(arguments)
+            else:
+                schema.model_validate(arguments, strict=True)
+        except Exception:
+            return {"success": False, "error": "Invalid operation arguments"}
+
+        t0 = time.monotonic()
+        try:
+            cap = ops.remaining(settings.remote_mcp_timeout)
+            from app.core.provider_limits import limits
+            provider = "fli" if canonical in ("search_flights","search_dates") else canonical.removeprefix("flight_").split("_")[0]
+            limits.reserve(provider)
+            ops.attempts.charge("travel")
+            result = await asyncio.wait_for(tool.ainvoke(arguments),cap)
+            duration_ms = (time.monotonic() - t0) * 1000.0
             logger.info(f"[{agent_name}] Remote MCP tool '{tool_name}' completed in {duration_ms:.2f}ms")
             return {"success": True, "data": result, "execution_duration_ms": duration_ms}
+        except ops.QuotaExceeded:
+            return {"success":False,"error":"Usage limit reached","code":"rate_limit"}
+        except TimeoutError:
+            ops.record("mcp_timeout")
+            return {"success":False,"error":"Remote operation timed out","retryable":True}
         except Exception as e:
-            duration_ms = (time.time() - t0) * 1000.0
-            logger.error(f"[{agent_name}] Remote MCP tool '{tool_name}' execution error after {duration_ms:.2f}ms: {e}")
-            return {"success": False, "error": str(e), "execution_duration_ms": duration_ms}
+            if getattr(e,"status_code",None)==429 or getattr(getattr(e,"response",None),"status_code",None)==429:
+                event = ops.quota_event.get()
+                if event is not None:
+                    event.set()
+                return {"success":False,"code":"rate_limit","error":"Usage limit reached"}
+            duration_ms = (time.monotonic() - t0) * 1000.0
+            logger.error(f"[{agent_name}] Remote MCP tool '{tool_name}' execution error after {duration_ms:.2f}ms")
+            return {"success": False, "error": "Remote operation failed", "execution_duration_ms": duration_ms}
 
     def execute_tool(
         self,
@@ -326,28 +333,24 @@ class RemoteMCPClientManager:
         arguments: Dict[str, Any],
         user_confirmed: bool = False,
     ) -> Dict[str, Any]:
-        """Synchronous wrapper for tool execution."""
-        if not self._initialized:
-            self.ensure_initialized()
+        if not settings.provider_enabled(tool_name):
+            return {"success":False,"error":"Provider disabled"}
         try:
+            self.ensure_initialized()
+            cap = ops.remaining(settings.remote_mcp_timeout)
+            future = self._submit(lambda:self.aexecute_tool(agent_name,tool_name,arguments,user_confirmed))
             try:
-                loop = asyncio.get_running_loop()
-            except RuntimeError:
-                loop = None
-
-            if loop and loop.is_running():
-                import concurrent.futures
-                with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-                    future = pool.submit(
-                        asyncio.run,
-                        self.aexecute_tool(agent_name, tool_name, arguments, user_confirmed),
-                    )
-                    return future.result(timeout=settings.remote_mcp_timeout + 2.0)
-            else:
-                return asyncio.run(self.aexecute_tool(agent_name, tool_name, arguments, user_confirmed))
-        except Exception as e:
-            logger.error(f"Error in sync execute_tool for '{tool_name}': {e}")
-            return {"success": False, "error": str(e)}
+                return future.result(timeout=cap)
+            except TimeoutError:
+                future.cancel()
+                raise
+        except ops.QuotaExceeded:
+            return {"success":False,"error":"Usage limit reached","code":"rate_limit"}
+        except TimeoutError:
+            ops.record("mcp_timeout")
+            return {"success":False,"error":"Remote operation timed out","retryable":True}
+        except Exception:
+            return {"success":False,"error":"Remote operation failed"}
 
     def check_health(self) -> Dict[str, Any]:
         """Health status check of remote hosted MCP providers."""
@@ -360,6 +363,16 @@ class RemoteMCPClientManager:
 
     async def close(self) -> None:
         """Teardown sessions cleanly."""
+        with self._gate:
+            loop,thread = self._loop,self._thread
+            self._loop = self._thread = self._discovery = None
+        if loop:
+            loop.call_soon_threadsafe(loop.stop)
+            await asyncio.to_thread(thread.join,3)
+            if thread.is_alive():
+                ops.record("mcp_shutdown_timeout")
+        self._provider_status = {}
+        self._refresh = 0.0
         self._tools_cache.clear()
         self._client = None
         self._initialized = False

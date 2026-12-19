@@ -1,48 +1,82 @@
-import uuid
+from app.core import operations as ops
 import asyncio
-from typing import Any
-from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
-from loguru import logger
+from datetime import date, datetime
+from typing import Any, Literal
+from uuid import uuid4
 
-from app.agents import CoordinatorAgent
-from app.services.trip_extractor import extract_structured_trip_data
+from babel.numbers import list_currencies
+from fastapi import Query, APIRouter, Depends, Request
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from app.api.security import visitor
 from app.core.latency_profiler import LatencyProfiler
+from app.services.orchestration import Rejected
+from app.services.trip_extractor import extract_structured_trip_data
 
 router = APIRouter(tags=["Trips"])
 
-# In-memory store for generated trips
-TRIP_STORE: dict[str, dict[str, Any]] = {}
-_coordinator: CoordinatorAgent | None = None
-
-
-def get_coordinator() -> CoordinatorAgent:
-    global _coordinator
-    if _coordinator is None:
-        _coordinator = CoordinatorAgent()
-    return _coordinator
-
 
 class CreateTripRequest(BaseModel):
-    destination: str = Field(..., description="Target destination or itinerary route", min_length=1)
-    origin: str | None = Field(default="Delhi (DEL)", description="Origin city or airport")
-    budget: float | None = Field(default=90000.0, description="Total travel budget")
-    currency: str = Field(default="INR", description="Budget currency code")
-    start_date: str | None = Field(default="10 Jan 2027", description="Start date")
-    end_date: str | None = Field(default="17 Jan 2027", description="End date")
-    days: int = Field(default=7, description="Trip duration in days")
-    travelers: int = Field(default=1, description="Total number of travelers")
-    adults: int = Field(default=1, description="Number of adult passengers")
-    children: int = Field(default=0, description="Number of child passengers")
-    infants: int = Field(default=0, description="Number of infant passengers")
-    cabin_class: str | None = Field(default="ECONOMY", description="Cabin class: ECONOMY, PREMIUM_ECONOMY, BUSINESS, FIRST")
-    max_stops: str | None = Field(default="ANY", description="Max stops: ANY, NON_STOP, ONE_STOP, TWO_PLUS_STOPS")
-    trip_type: str | None = Field(default="roundtrip", description="roundtrip or oneway")
-    custom_notes: str | None = Field(default=None, description="Special dietary or pacing requests")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, strict=True)
+    destination: str = Field(min_length=1, max_length=200)
+    origin: str = Field(default="Delhi (DEL)", min_length=1, max_length=160)
+    budget: float | None = Field(default=90000.0, gt=0, le=1_000_000_000, allow_inf_nan=False)
+    currency: str = Field(default="INR", pattern="^[A-Z]{3}$")
+    start_date: date | None = None
+    end_date: date | None = None
+    days: int = Field(default=7, ge=1, le=31)
+    travelers: int = Field(default=1, ge=1, le=9)
+    rooms: int | None = Field(default=None, gt=0)
+    adults: int = Field(default=1, ge=1, le=9)
+    children: int = Field(default=0, ge=0, le=8)
+    infants: int = Field(default=0, ge=0, le=8)
+    cabin_class: Literal["ECONOMY", "PREMIUM_ECONOMY", "BUSINESS", "FIRST"] = "ECONOMY"
+    max_stops: Literal["ANY", "NON_STOP", "ONE_STOP", "TWO_PLUS_STOPS"] = "ANY"
+    trip_type: Literal["roundtrip", "oneway"] = "roundtrip"
+    custom_notes: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("currency")
+    @classmethod
+    def known_currency(cls, value):
+        if value not in list_currencies() or value in {"XXX", "XTS"}:
+            raise ValueError("Unknown currency")
+        return value
+
+    @field_validator("start_date", "end_date", mode="before")
+    @classmethod
+    def parse_date(cls, value):
+        if value is None or type(value) is date:
+            return value
+        if isinstance(value, str) and len(value) <= 12:
+            for fmt in ("%Y-%m-%d", "%d %b %Y"):
+                try:
+                    return datetime.strptime(value, fmt).date()
+                except ValueError:
+                    pass
+        raise ValueError("Invalid date")
+
+    @model_validator(mode="after")
+    def consistency(self):
+        supplied = self.model_fields_set
+        if "travelers" in supplied and "adults" not in supplied:
+            self.adults = self.travelers - self.children - self.infants
+        total = self.adults + self.children + self.infants
+        if self.adults < 1 or total > 9 or ("travelers" in supplied and self.travelers != total):
+            raise ValueError("Inconsistent passengers")
+        self.travelers = total
+        if self.end_date:
+            if not self.start_date or self.trip_type == "oneway":
+                raise ValueError("Unexpected return date")
+            span = (self.end_date - self.start_date).days + 1
+            if not 1 <= span <= 31 or ("days" in supplied and self.days != span):
+                raise ValueError("Inconsistent trip length")
+            self.days = span
+        return self
 
 
 class TripResponse(BaseModel):
     trip_id: str
+    conversation_id: str
     destination: str
     origin: str | None
     budget: float | None
@@ -55,15 +89,7 @@ class TripResponse(BaseModel):
     latency: dict[str, Any] | None = None
 
 
-@router.post("/trips", response_model=TripResponse)
-async def create_trip(payload: CreateTripRequest):
-    """
-    Generate a full travel itinerary using the LangGraph StateGraph AI Travel Agent.
-    Executed in a thread executor to keep the async event loop responsive.
-    """
-    trip_id = f"trip-{uuid.uuid4().hex[:8]}"
-    profiler = LatencyProfiler(trace_id=trip_id)
-
+def trip_goal(payload: CreateTripRequest) -> str:
     # Extract & resolve Destination & Origin directly from input boxes
     from app.services.request_normalizer import KNOWN_AIRPORTS, CITY_TO_AIRPORT
 
@@ -71,14 +97,14 @@ async def create_trip(payload: CreateTripRequest):
     dest_upper = dest_raw.upper()
     if dest_upper in KNOWN_AIRPORTS:
         dest_display = f"{KNOWN_AIRPORTS[dest_upper][0]} ({dest_upper})"
-    elif dest_raw.lower() in CITY_TO_AIRPORT:
+    elif dest_raw.lower() in CITY_TO_AIRPORT and dest_raw != "GOA":
         iata = CITY_TO_AIRPORT[dest_raw.lower()]
         dest_display = f"{dest_raw.title()} ({iata})"
     else:
         dest_display = dest_raw
 
     orig_raw = str(payload.origin or "Delhi (DEL)").strip()
-    orig_upper = orig_raw.upper()[:3]
+    orig_upper = orig_raw.upper()
     if orig_upper in KNOWN_AIRPORTS:
         orig_display = f"{KNOWN_AIRPORTS[orig_upper][0]} ({orig_upper})"
     else:
@@ -93,7 +119,7 @@ async def create_trip(payload: CreateTripRequest):
         passengers_summary.append(f"{payload.infants} infant{'s' if payload.infants > 1 else ''}")
     passengers_str = ", ".join(passengers_summary) if passengers_summary else f"{payload.travelers} travelers"
 
-    trip_type_label = "round-trip" if payload.trip_type == "roundtrip" or payload.end_date else "one-way"
+    trip_type_label = "round-trip" if payload.trip_type == "roundtrip" else "one-way"
 
     # Cabin class display (always explicit)
     cabin_str = (payload.cabin_class or "Economy").replace("_", " ").title()
@@ -111,10 +137,10 @@ async def create_trip(payload: CreateTripRequest):
     dates_str = (
         f"{payload.start_date} to {payload.end_date} ({payload.days} days)"
         if payload.start_date and payload.end_date
-        else f"{payload.days} days"
+        else f"{payload.days} days" + (f" starting {payload.start_date}" if payload.start_date else "")
     )
 
-    budget_val = int(payload.budget) if payload.budget else 90000
+    budget_val = payload.budget if payload.budget is not None else "unspecified"
 
     user_goal = (
         f"Trip Planning Request from Form Input:\n"
@@ -127,104 +153,61 @@ async def create_trip(payload: CreateTripRequest):
         f"- Flight Stops: {stops_str}\n"
         f"- Total Budget: {payload.currency} {budget_val}"
     )
+    if payload.rooms is not None:
+        user_goal += f"\n- Requested accommodation: {payload.rooms} rooms"
     if payload.custom_notes:
         user_goal += f"\n- Special Notes: {payload.custom_notes}"
 
-    logger.info(
-        f"Received trip creation request for {trip_id}: {dest_display} from {orig_display} "
-        f"({dates_str}, {passengers_str}, Cabin: {cabin_str}, Stops: {stops_str}, Budget: {payload.currency} {budget_val})"
-    )
+    return user_goal
 
+
+@router.post("/trips", response_model=TripResponse)
+async def create_trip(payload: CreateTripRequest, request: Request, session=Depends(visitor)):
+    trip_id = "trip-" + uuid4().hex
+    goal = trip_goal(payload)
+    profiler = LatencyProfiler(trace_id=request.state.request_id)
     profiler.mark("request_preparation")
 
-    coordinator = get_coordinator()
-    loop = asyncio.get_event_loop()
-    run_result = await loop.run_in_executor(
-        None,
-        lambda: coordinator.run_full(user_goal=user_goal, thread_id=trip_id),
-    )
-    profiler.mark("graph_execution")
+    def finish(result, cid):
+        profiler.mark("graph_execution")
+        text = result.get("final_response")
+        if not text:
+            raise Rejected(502)
+        plan = result.get("execution_plan")
+        if plan:
+            for task in plan.tasks.values():
+                if task.execution_time:
+                    profiler.record_tool(f"{task.tool_name} (Task #{task.id})", task.execution_time)
+        data = extract_structured_trip_data(user_goal=goal, final_response=text,
+                                            execution_plan=plan, trip_id=trip_id, form=payload)
+        profiler.mark("structured_extraction")
+        data["latency"] = profiler.get_summary()
+        return TripResponse(
+            trip_id=trip_id, conversation_id=cid, destination=payload.destination,
+            origin=payload.origin, budget=payload.budget, currency=payload.currency,
+            days=payload.days, travelers=payload.travelers, status=data.get("status", "estimated"),
+            itinerary_markdown=text, structured_data=data, latency=data["latency"],
+        ).model_dump()
 
-    final_response = run_result.get("final_response", "")
-    execution_plan = run_result.get("execution_plan")
-
-    if execution_plan and hasattr(execution_plan, "tasks"):
-        for t_id, task in execution_plan.tasks.items():
-            if task.execution_time:
-                profiler.record_tool(f"{task.tool_name} (Task #{t_id})", task.execution_time)
-            elif task.started_at and task.finished_at:
-                profiler.record_tool(f"{task.tool_name} (Task #{t_id})", task.finished_at - task.started_at)
-
-    if final_response:
-        print("\n" + "=" * 70, flush=True)
-        print("📄 FINAL TRAVEL AGENT EXECUTIVE REPORT (FASTAPI CLI)", flush=True)
-        print("=" * 70, flush=True)
-        print(final_response, flush=True)
-        print("=" * 70 + "\n", flush=True)
-
-    structured = extract_structured_trip_data(
-        user_goal=user_goal,
-        final_response=final_response,
-        execution_plan=execution_plan,
-        trip_id=trip_id,
-    )
-    profiler.mark("structured_extraction")
-
-    if not structured or (not structured.get("destinations") and not structured.get("itinerary") and not structured.get("flights") and not final_response):
-        logger.warning(f"Backend failed to synthesize data for trip {trip_id}.")
-        raise HTTPException(
-            status_code=502,
-            detail="No data returned from backend.",
-        )
-
-    latency_summary = profiler.get_summary()
-    profiler.print_audit_report()
-
-    # Surface latency metrics in structured_data and payload
-    structured["latency"] = latency_summary
-
-    response_payload = {
-        "trip_id": trip_id,
-        "destination": payload.destination,
-        "origin": payload.origin,
-        "budget": payload.budget,
-        "currency": payload.currency,
-        "days": payload.days,
-        "travelers": payload.travelers,
-        "status": "Verified Plan",
-        "itinerary_markdown": final_response,
-        "structured_data": structured,
-        "latency": latency_summary,
-    }
-
-    TRIP_STORE[trip_id] = response_payload
-    return TripResponse(**response_payload)
+    _, job = await asyncio.to_thread(request.app.state.service.submit, session, None, goal, request.state.request_id, finish, None,
+                                     payload.model_dump(mode='json', exclude={'custom_notes'}))
+    return await ops.await_job(job)
 
 
 @router.get("/trips/{trip_id}", response_model=TripResponse)
-def get_trip(trip_id: str):
-    """Retrieve an existing generated trip."""
-    if trip_id not in TRIP_STORE:
-        logger.warning(f"Trip {trip_id} not found in store.")
-        raise HTTPException(
-            status_code=404,
-            detail="Trip not found. No data returned from backend.",
-        )
-
-    return TripResponse(**TRIP_STORE[trip_id])
+def get_trip(trip_id: str, request: Request, session=Depends(visitor)):
+    for trip in request.app.state.service.trips(session, trip_id):
+        if trip["trip_id"] == trip_id:
+            return trip
+    raise Rejected(404)
 
 
 @router.get("/trips")
-def list_trips():
-    """List all cached trips."""
-    return [
-        {
-            "trip_id": t["trip_id"],
-            "destination": t["destination"],
-            "days": t["days"],
-            "travelers": t["travelers"],
-            "budget": t["budget"],
-            "status": t["status"],
-        }
-        for t in TRIP_STORE.values()
-    ]
+def list_trips(request: Request, session=Depends(visitor), limit: int = Query(32, ge=1, le=32),
+               offset: int = Query(0, ge=0, le=32)):
+    return request.app.state.service.trips(session, limit=limit, offset=offset)
+
+@router.delete("/trips/{trip_id}")
+def delete_trip(trip_id: str, request: Request, session=Depends(visitor)):
+    request.app.state.service.delete_trip(session, trip_id)
+    return {"status": "deleted"}

@@ -45,12 +45,12 @@ def log_specialist_task_start(
 ) -> float:
     """Logs start of a specialist task execution with sanitized arguments."""
     start_ts = time.time()
-    sanitized_args = sanitize_secrets(arguments or {})
+
     start_str = datetime.utcfromtimestamp(start_ts).strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
     logger.info(
         f"[SpecialistTask:START] TaskID: {task_id} | Specialist: {specialist_name} | "
         f"MCP Server: {selected_mcp_server} | Tool: {selected_tool} | "
-        f"Start: {start_str} | Sanitized Args: {sanitized_args}"
+        f"Start: {start_str}"
     )
     return start_ts
 
@@ -71,12 +71,12 @@ def log_specialist_task_end(
     end_str = datetime.utcfromtimestamp(end_ts).strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
 
     if exception is not None or status.upper() in ("FAILED", "ERROR"):
-        sanitized_err = sanitize_secrets(str(exception) if exception else str(raw_response))
+
         logger.error(
             f"[SpecialistTask:END] TaskID: {task_id} | Specialist: {specialist_name} | "
             f"MCP Server: {selected_mcp_server} | Tool: {selected_tool} | "
             f"Status: FAILED | Latency: {latency_ms:.2f}ms | End: {end_str} | "
-            f"Raw Error: {sanitized_err}"
+            f"Provider operation unsuccessful"
         )
     else:
         # Comment out verbose flight data from CLI logging to keep terminal output clean
@@ -95,10 +95,10 @@ def log_specialist_task_end(
                 # f" | Raw Response: {sanitized_resp}"
             )
         else:
-            sanitized_resp = sanitize_secrets(raw_response)
+
             logger.info(
                 f"[SpecialistTask:END] TaskID: {task_id} | Specialist: {specialist_name} | "
                 f"MCP Server: {selected_mcp_server} | Tool: {selected_tool} | "
                 f"Status: {status.upper()} | Latency: {latency_ms:.2f}ms | End: {end_str} | "
-                f"Raw Response: {sanitized_resp}"
+                f"Provider operation completed"
             )
