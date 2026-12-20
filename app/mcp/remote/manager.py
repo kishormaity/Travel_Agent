@@ -209,7 +209,11 @@ class RemoteMCPClientManager:
                     return name, []
                 try:
                     from app.core.provider_limits import limits
-                    limits.reserve(name.removeprefix("flight_"))
+                    provider = name.removeprefix("flight_")
+                    # Optional discovery must not stop an active plan for a missing rule.
+                    if limits.production and provider not in limits.config:
+                        return name, []
+                    limits.reserve(provider)
                     cap = ops.remaining(8)
                     return name,await asyncio.wait_for(client.get_tools(server_name=name),cap)
                 except Exception as error:

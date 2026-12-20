@@ -192,6 +192,54 @@ def test_suppressed_quota_is_429(client,monkeypatch,limits):
 
 
 @pytest.mark.asyncio
+async def test_production_discovery_refresh_respects_partial_policy(monkeypatch):
+    from app.core.provider_limits import limits, usage
+
+    monkeypatch.setattr(limits, "production", True)
+    monkeypatch.setattr(limits, "config", {
+        name: {"rpm": 4, "credits": 2, "cost": 1} for name in ("fli", "octotrip")
+    })
+    mgr = object.__new__(Manager)
+    mgr._init_state()
+    calls = []
+
+    async def get_tools(server_name):
+        calls.append(server_name)
+        return [SimpleNamespace(name=server_name + "_search")]
+
+    servers = ("maqami", "fli", "flight_octotrip", "apify")
+    mgr._build_client = lambda: SimpleNamespace(connections=dict.fromkeys(servers), get_tools=get_tools)
+    try:
+        await INITIALIZE(mgr)
+        assert sorted(calls) == ["fli", "flight_octotrip"]
+        assert mgr.check_health()["providers"]["maqami"]["status"] == "degraded"
+        counter = usage.set({"calls": 0})
+        flag = ops.quota_event.set(Event())
+        try:
+            mgr._refresh = time.monotonic() - 1
+            await INITIALIZE(mgr)
+            assert not ops.quota_event.get().is_set()
+            assert usage.get()["calls"] == 2
+            assert limits.spent == {"fli": 2, "octotrip": 2}
+            assert set(mgr._tools_cache) == {"fli_search", "flight_octotrip_search"}
+
+            # A configured provider exhausting its credits must still stop the plan.
+            mgr._refresh = time.monotonic() - 1
+            await INITIALIZE(mgr)
+            assert ops.quota_event.get().is_set()
+            assert len(calls) == 4
+            ops.quota_event.get().clear()
+            with pytest.raises(ops.QuotaExceeded):
+                limits.reserve("apify")
+            assert ops.quota_event.get().is_set()
+        finally:
+            ops.quota_event.reset(flag)
+            usage.reset(counter)
+    finally:
+        await mgr.close()
+
+
+@pytest.mark.asyncio
 async def test_disable_discovery_and_cached_alias(monkeypatch):
     mgr = object.__new__(Manager)
     mgr._init_state()
