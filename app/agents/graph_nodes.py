@@ -21,6 +21,7 @@ from app.schemas.planner.task import Task
 
 def infer(summary, llm_client):
     from app.core.llm import call
+    from app.core import operations as ops
     from babel.numbers import list_currencies
     from app.services.requirements import CABINS
     from math import isfinite
@@ -59,8 +60,15 @@ def infer(summary, llm_client):
             if len(items)>12 or any(isinstance(x,str) and not 1<=len(x.strip())<=120 for x in items):
                 raise ValueError()
         return destination,prefs,limits,"inferred" if any(data.values()) else "missing"
-    except Exception:
-        logger.warning("Preference extraction unavailable")
+    except ops.QuotaExceeded:
+        raise
+    except Exception as exc:
+        # A rejected credential cannot be repaired by sending the planner prompt.
+        if isinstance(exc, ops.ModelFailure):
+            if exc.status == 503:
+                raise
+        else:
+            ops.diagnose("preferences", exc)
         return None,TravelPreferences(),TripConstraints(),"failed"
 
 

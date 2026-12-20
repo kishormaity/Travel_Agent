@@ -111,14 +111,20 @@ class Boundary:
             async with asyncio.timeout(ops.remaining() if ops.deadline.get() else None) as timer:
                 await self.app(scope, limited_receive, respond)
             return
-        except TimeoutError:
+        except TimeoutError as exc:
+            ops.diagnose("http_timeout", exc)
             status = 504
-        except Unavailable:
+        except Unavailable as exc:
+            ops.diagnose("database", exc)
             status = 503
+        except ops.QuotaExceeded as exc:
+            ops.diagnose("quota", exc)
+            status = 429
         except Rejected as exc:
             status = exc.status
             ops.record("rejection",status)
-        except Exception:
+        except Exception as exc:
+            ops.diagnose("http_stream" if started else "http_dispatch", exc)
             status = 500
         timer = None
         if not started:

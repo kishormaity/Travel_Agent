@@ -194,7 +194,8 @@ def parse_and_map_node(state: PlanningPipelineState, config: RunnableConfig) -> 
         if len(parsed.tasks) > 16 or len(parsed.tasks) + len(execution_plan.tasks) > 32:
             raise ValueError("Plan task limit exceeded")
     except Exception as e:
-        logger.warning("Planner response validation failed")
+        from app.core import operations as ops
+        ops.diagnose("planner_validation", e)
         # Return invalid validation result directly back to parent
         val_result = ValidationResult(
             valid=False,

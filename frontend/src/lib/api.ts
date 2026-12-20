@@ -6,7 +6,9 @@ const messages:Record<number,string>={
   401:"Session expired. Start a new plan.",404:"This trip or conversation is unavailable.",
   409:"Your last request is still processing. Please wait before trying again.",
   422:"Check the trip details and dates.",429:"Too many requests. Please wait before trying again.",
-  503:"The planner is busy. Please try again later."
+  502:"The travel provider could not complete the request. Please try again later.",
+  503:"The planner is busy or unavailable. Please try again later.",
+  504:"The planner timed out. Please try again later."
 }
 type Session={token:string,expires:number}
 let current:Session|undefined
@@ -22,18 +24,67 @@ function clear(){
   clearTimeout(expiry)
   onClear()
 }
+const connectionError = "Connection interrupted. Check the network or the allowed frontend origin and try again."
 async function send(path:string,options:RequestInit,owner?:Session){
-  const headers=new Headers({"Content-Type":"application/json"})
+  const headers=new Headers()
+  if(options.body!==undefined) headers.set("Content-Type","application/json")
   if(owner) headers.set("Authorization","Bearer "+owner.token)
-  const res=await fetch(base+path,{...options,headers,cache:"no-store",redirect:"error",credentials:"omit"})
+  let res:Response
+  try{
+    res=await fetch(base+path,{...options,headers,cache:"no-store",redirect:"error",credentials:"omit"})
+  }catch(error){
+    // A browser reports a denied preflight and a network failure alike.
+    // Never replay a POST when its delivery is uncertain.
+    if(error instanceof TypeError && !options.signal?.aborted) throw new PublicError(connectionError)
+    throw error
+  }
+  if(res.headers.get("content-type")?.includes("text/html"))
+    throw new PublicError("The server is still starting. Please try again shortly.")
   if(!res.ok){
     if(res.status===401 && owner && owner===current) clear()
     throw new PublicError(messages[res.status] ?? "The planner could not complete your request.")
   }
   return res
 }
+// A sleeping Render instance may need the full Docker startup grace period.
+export const sessionTimeoutMs = 180_000
+// Only a user-initiated session can start this finite, read-only warm-up.
+async function waitForReady(signal:AbortSignal,epoch:number){
+  const delays=[0,3000,6000,12000,24000,45000,55000]
+  for(const delay of delays){
+    if(delay) await new Promise<void>((resolve,reject)=>{
+      signal.throwIfAborted()
+      const abort=()=>{clearTimeout(timer);reject(signal.reason)}
+      const timer=setTimeout(()=>{signal.removeEventListener("abort",abort);resolve()},delay)
+      signal.addEventListener("abort",abort,{once:true})
+    })
+    signal.throwIfAborted()
+    if(epoch!==generation) invalid()
+    let res:Response
+    try{
+      res=await fetch(base+"/ready",{method:"GET",signal,credentials:"omit",redirect:"error",cache:"no-store"})
+    }catch(error){
+      if(signal.aborted || !(error instanceof TypeError)) throw error
+      if(delay===delays.at(-1)) throw new PublicError(connectionError)
+      continue
+    }
+    if([502,503,504].includes(res.status) || (res.ok && res.headers.get("content-type")?.includes("text/html"))){
+      await res.body?.cancel()
+      continue
+    }
+    if(!res.ok) throw new PublicError(messages[res.status] ?? connectionError)
+    if(!res.headers.get("content-type")?.includes("application/json")) invalid()
+    const state=record(await res.json())
+    if(state.status!=="ready" || typeof state.degraded!=="boolean") invalid()
+    return
+  }
+  throw new PublicError("The server is still starting. Please try again shortly.")
+}
 async function openSession(epoch:number){
-  const res=await send("/session",{method:"POST",signal:AbortSignal.timeout(15000)})
+  const signal=AbortSignal.timeout(sessionTimeoutMs)
+  await waitForReady(signal,epoch)
+  if(epoch!==generation) invalid()
+  const res=await send("/session",{method:"POST",signal})
   const data=record(await res.json())
   const token=required(data.token)
   const match=/^v1\.[a-f0-9]{48}\.(\d{1,11})\.(\d{1,11})\.[a-f0-9]{64}$/.exec(token)

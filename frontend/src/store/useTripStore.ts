@@ -130,7 +130,7 @@ export const useTripStore=create<TripStoreState>((set,get)=>{
     closeHistory()
     const owner=new AbortController()
     active=owner
-    const timer=setTimeout(()=>{if(active===owner)cancel("Timed out. The server may still be processing this request.")},120000)
+    const timer=setTimeout(()=>{if(active===owner)cancel("Timed out. The server may still be processing this request.")},message===undefined ? 300_000 : 120_000)
     const {formState,conversationId}=get()
     try{
       set({updateNotice:null,isLoading:true,errorMessage:null,progress:null})

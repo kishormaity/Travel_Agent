@@ -1,5 +1,7 @@
 """Monotonic execution budget and bounded, process-local numerical evidence."""
 import asyncio
+import logging
+import re
 import time
 from collections import Counter, deque
 from contextvars import ContextVar
@@ -47,6 +49,33 @@ async def await_job(job):
     except TimeoutError:
         record("client_timeout")
         raise Rejected(504) from None
+
+
+def diagnose(stage: str, error: Exception):
+    """Log only internal labels and code locations, never exception text or locals."""
+    identity = request.get()
+    if not isinstance(identity, str) or not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", identity):
+        return
+    source = "unknown"
+    tb = error.__traceback__
+    while tb:
+        module = tb.tb_frame.f_globals.get("__name__", "")
+        if re.fullmatch(r"app(?:\.[a-zA-Z0-9_]+)+", module):
+            source = f"{module}:{tb.tb_lineno}"
+        tb = tb.tb_next
+    name = type(error).__name__
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,63}", name):
+        name = "Exception"
+    logging.getLogger("wayfarer.diagnostics").warning(
+        "request_id=%s stage=%s exception=%s source=%s", identity, stage, name, source,
+    )
+
+
+class ModelFailure(Exception):
+    """Sanitized terminal provider failure for a managed request."""
+    def __init__(self, status):
+        self.status = status
+        super().__init__()
 
 
 class QuotaExceeded(Exception):

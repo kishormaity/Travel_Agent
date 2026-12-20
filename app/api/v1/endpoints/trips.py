@@ -174,6 +174,11 @@ async def create_trip(payload: CreateTripRequest, request: Request, session=Depe
         if not text:
             raise Rejected(502)
         plan = result.get("execution_plan")
+        validation = result.get("validation_result")
+        if validation is not None and not validation.valid:
+            # Keep a useful partial plan if only a later repair failed.
+            if not plan or not any(t.status == "completed" for t in plan.tasks.values()):
+                raise Rejected(502)
         if plan:
             for task in plan.tasks.values():
                 if task.execution_time:

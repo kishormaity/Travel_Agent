@@ -260,6 +260,7 @@ class Orchestrator:
                 from app.core.provider_limits import usage
                 usage_token = usage.set({"calls":0})
                 exhausted = ops.quota_event.set(ops.Event())
+                stage = "requirements"
                 try:
                     ops.remaining()
                     from app.services.requirements import revise
@@ -267,6 +268,7 @@ class Orchestrator:
                         memory.requirements, memory.source = requirements, "explicit"
                     else:
                         memory.requirements, memory.source = revise(memory.requirements, goal)
+                    stage = "graph"
                     result = self.coordinator.run_full(
                         user_goal=goal, thread_id=conversation.id, request_id=request_id,
                         memory=memory, on_progress=progress,
@@ -274,6 +276,7 @@ class Orchestrator:
                     ops.remaining()
                     if ops.quota_event.get().is_set():
                         raise Rejected(429)
+                    stage = "response"
                     private = [v for k, v in vars(settings).items()
                                if k.endswith(("_api_key", "_api_token")) and v]
                     if secret := os.getenv("WAYFARER_SESSION_SECRET"):
@@ -291,6 +294,7 @@ class Orchestrator:
                             raise Rejected(502)
                     except (TypeError, ValueError):
                         raise Rejected(502) from None
+                    stage = "persistence"
                     memory.trim()
                     with self.lock:
                         if session.revoked or session.expires <= self.clock():
@@ -302,10 +306,17 @@ class Orchestrator:
                                             memory, response, self.clock(), clean):
                             raise Rejected(409)
                     return response
-                except TimeoutError:
+                except ops.QuotaExceeded:
+                    raise Rejected(429) from None
+                except ops.ModelFailure as exc:
+                    raise Rejected(429 if ops.quota_event.get().is_set() else exc.status) from None
+                except TimeoutError as exc:
+                    ops.diagnose(stage, exc)
                     ops.record("worker_timeout")
                     raise Rejected(504) from None
-                except Exception:
+                except Exception as exc:
+                    if not isinstance(exc, Rejected):
+                        ops.diagnose(stage, exc)
                     if ops.quota_event.get().is_set():
                         raise Rejected(429) from None
                     if time.monotonic() >= expires:

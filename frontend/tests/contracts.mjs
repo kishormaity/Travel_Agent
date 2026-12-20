@@ -11,6 +11,14 @@ for (const ext of [".ts", ".tsx"]) loadTS.extensions[ext] = (m,file) =>
     module:ts.ModuleKind.CommonJS, target:ts.ScriptTarget.ES2022, jsx:ts.JsxEmit.ReactJSX, esModuleInterop:true
   }}).outputText,file)
 const api = loadTS("../src/lib/api")
+const ready=()=>Response.json({status:"ready",degraded:true})
+test("session creation tolerates cold start without retrying the POST",async t=>{
+  const timeout=t.mock.method(AbortSignal,"timeout",()=>new AbortController().signal)
+  const fetch=t.mock.method(global,"fetch",async url=>url.endsWith("/ready")?ready():new Response(null,{status:503}))
+  await assert.rejects(api.initialize(),/unavailable/)
+  assert.equal(timeout.mock.calls[0].arguments[0],180_000)
+  assert.deepEqual(fetch.mock.calls.map(c=>c.arguments[1].method),["GET","POST"])
+})
 const cid = "10000000-aaaa-4000-8000-123456789abc"
 const id = "trip-"+"a".repeat(32)
 const rid = "20000000-aaaa-4000-8000-123456789abc"
@@ -73,6 +81,7 @@ test.afterEach(async()=>{
 test("deduplicate session, epoch seconds and attach only in headers to trip, both chats and revocation",async()=>{
   const session=issue(), calls=[]
   global.fetch=async(url,opts)=>{
+    if(url.endsWith("/ready"))return ready()
     calls.push(opts.method+" "+new URL(url).pathname)
     assert.ok(!url.includes(session.token))
     if(url.endsWith("/session")&&opts.method==="POST")return Response.json(session)
@@ -96,7 +105,7 @@ test("deduplicate session, epoch seconds and attach only in headers to trip, bot
 })
 test("expired, malformed or inconsistent token rejected before submission",async()=>{
   for(const session of [{token:"x",expires_at:1},{...issue(),expires_at:Date.now()},issue()]){
-    global.fetch=async()=>Response.json(session)
+    global.fetch=async url=>url.endsWith("/ready")?ready():Response.json(session)
     const now=Date.now
     try{
       Date.now=()=>now()+130000
@@ -107,7 +116,7 @@ test("expired, malformed or inconsistent token rejected before submission",async
 test("HTTP errors sanitized with no replay",async()=>{
   for(const [status,pattern] of [[404,/unavailable/],[409,/processing/],[422,/details/],[429,/Too many/],[503,/busy/],[401,/expired/]]){
     let count=0
-    global.fetch=async url=>url.endsWith("/session")?Response.json(issue()):
+    global.fetch=async url=>url.endsWith("/ready")?ready():url.endsWith("/session")?Response.json(issue()):
       (++count,new Response("internal private detail",{status}))
     await assert.rejects(api.planTripWithApi({},new AbortController().signal),pattern)
     assert.equal(count,1)
@@ -116,6 +125,7 @@ test("HTTP errors sanitized with no replay",async()=>{
 test("duplicate submission ignored and delayed response cannot replace newer trip after cancel",async()=>{
   let calls=0, release, signal
   global.fetch=async(url,opts)=>{
+    if(url.endsWith("/ready"))return ready()
     if(url.endsWith("/session"))return Response.json(issue())
     if(++calls===1){
       signal=opts.signal
@@ -206,6 +216,7 @@ test("history uses bearer, restores authorized conversation and rejects stale lo
   const state=store.getState
   let release
   global.fetch=async(url,opts)=>{
+    if(url.endsWith("/ready"))return ready()
     if(url.endsWith("/session"))return Response.json(session)
     assert.ok(opts.headers.get("Authorization")==="Bearer "+session.token)
     if(opts.method==="POST")return Response.json(envelope)
@@ -228,7 +239,7 @@ test("history uses bearer, restores authorized conversation and rejects stale lo
 })
 test("history fails closed on unauthorized or mismatched owned resource",async()=>{
   const state=store.getState
-  global.fetch=async url=>url.endsWith("/session")?Response.json(issue()):Response.json(envelope)
+  global.fetch=async url=>url.endsWith("/ready")?ready():url.endsWith("/session")?Response.json(issue()):Response.json(envelope)
   await api.initialize()
   await state().openTrip("trip-"+"c".repeat(32))
   assert.equal(state().trip,null)
@@ -262,4 +273,61 @@ test("synthetic reference cannot appear as a travel document",()=>{
     reference:"SIM-test",terms:{product:{city:"Example"},price:{currency:"INR",total:0}}}}))
   assert.match(html,/Simulation reference/)
   assert.match(html,/Not valid for travel/)
+})
+
+function skipWarmupDelays(t){
+  const real=global.setTimeout
+  t.mock.method(global,"setTimeout",(fn,ms,...args)=>{
+    if(ms>55_000)return real(fn,ms,...args)
+    queueMicrotask(fn)
+    return 1
+  })
+}
+const loading=()=>new Response("<html>private loading page</html>",{headers:{"Content-Type":"text/html"}})
+test("cold startup retries only simple readiness GETs before a single session",async t=>{
+  skipWarmupDelays(t)
+  const calls=[]
+  global.fetch=async(url,opts)=>{
+    calls.push(opts.method)
+    if(url.endsWith("/ready")){
+      assert.equal(opts.headers,undefined)
+      if(calls.length===1)throw new TypeError("Failed to fetch")
+      if(calls.length===2)return loading()
+      if(calls.length===3)return new Response(null,{status:503})
+      return ready()
+    }
+    assert.equal(opts.headers.has("Content-Type"),false)
+    return Response.json(issue())
+  }
+  await Promise.all([api.initialize(),api.initialize()])
+  assert.deepEqual(calls,["GET","GET","GET","GET","POST"])
+})
+test("a persistent loading page stops before session creation",async t=>{
+  skipWarmupDelays(t)
+  let count=0
+  global.fetch=async(url,opts)=>{
+    assert.equal(opts.method,"GET")
+    count++
+    return loading()
+  }
+  await assert.rejects(api.initialize(),/still starting/)
+  assert.equal(count,7)
+})
+test("a rejected trip preflight never replays the POST or leaks browser details",async()=>{
+  let trips=0
+  global.fetch=async url=>{
+    if(url.endsWith("/ready"))return ready()
+    if(url.endsWith("/session"))return Response.json(issue())
+    trips++
+    throw new TypeError("private CORS detail")
+  }
+  await assert.rejects(api.planTripWithApi({},new AbortController().signal),e=>
+    e.message.includes("allowed frontend origin")&&!e.message.includes("private"))
+  assert.equal(trips,1)
+})
+test("HTML returned by the session endpoint never creates a second session",async()=>{
+  let posts=0
+  global.fetch=async url=>url.endsWith("/ready")?ready():(posts++,loading())
+  await assert.rejects(api.initialize(),/still starting/)
+  assert.equal(posts,1)
 })

@@ -55,9 +55,14 @@ def call(client, purpose, prompt):
         event = dict(logical_id=logical, purpose=purpose, provider=provider, model=name, attempt=index+1,
                      fallback=index>0, strategy=strategy, estimated_input=size, output_limit=limit,
                      input_tokens=None, output_tokens=None, total_tokens=None, outcome="error")
-        from app.core.provider_limits import limits, stop, usage
-        limits.reserve(provider or "model")
-        ops.attempts.charge("model")
+        from app.core.provider_limits import limits, stop, usage as plan_usage
+        try:
+            limits.reserve(provider or "model")
+            ops.attempts.charge("model")
+        except ops.QuotaExceeded as exc:
+            stage = "missing_model_allowance" if limits.production and provider not in limits.config else "model_quota"
+            ops.diagnose(stage, exc)
+            raise
         start = perf_counter()
         try:
             kwargs = {"max_tokens":limit} if managed else {}
@@ -82,9 +87,23 @@ def call(client, purpose, prompt):
             event["outcome"] = "success"
             return response
         except Exception as error:
-            if usage.get() is not None and getattr(error,"status_code",None)==429:
+            code = getattr(error, "status_code", None)
+            in_plan = plan_usage.get() is not None
+            if in_plan and code == 429:
+                ops.diagnose(purpose, error)
                 stop()
             if index+1 == len(choices) or not transient(error):
+                if managed and in_plan:
+                    status = None
+                    if code in (401, 403):
+                        status = 503
+                    elif code in (408, 504) or isinstance(error, TimeoutError) or type(error).__name__ == "APITimeoutError":
+                        status = 504
+                    elif (isinstance(code, int) and 400 <= code < 600) or transient(error):
+                        status = 502
+                    if status:
+                        ops.diagnose(purpose, error)
+                        raise ops.ModelFailure(status) from None
                 raise
             event["outcome"] = "transient_fallback"
         finally:
