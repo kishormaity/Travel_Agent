@@ -86,6 +86,10 @@ def route_after_scheduler(state: TravelAgentState):
         
     # 3. Evaluate failures when no ready tasks remain
     if any(tid > state["execution_plan"].history_through for tid in scheduler_result.failed_tasks):
+        from app.core.provider_limits import usage
+        if (usage.get() or {}).get("blocked"):
+            # Finish ready work first. Replanning cannot authorize a denied provider.
+            return "responder"
         if policy == "fail_fast":
             logger.warning("Fail-fast policy triggered by task failure. Aborting execution loop.")
             return "responder"

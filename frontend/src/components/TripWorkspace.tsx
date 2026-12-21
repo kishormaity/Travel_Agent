@@ -46,6 +46,12 @@ export function TripWorkspace(){
         <div className="bg-white rounded-2xl border border-stone-200/80 shadow-xs overflow-hidden">
           <WorkspaceTabs/>
           <div className="p-4 sm:p-6 lg:p-8 bg-[#FAF9F6]/50 min-h-[400px]"><View key={trip.trip_id} trip={trip}/></div>
+          <p className="px-4 py-3 text-xs text-stone-600">
+            Location services powered by <a className="underline" href="https://www.geoapify.com/">Geoapify</a> ·
+            {" "}© <a className="underline" href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> ·
+            {" "}Weather sources include <a className="underline" href="https://open-meteo.com/">Open-Meteo</a> (summarized,
+            {" "}<a className="underline" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).
+          </p>
         </div>
       </>}
     </div>

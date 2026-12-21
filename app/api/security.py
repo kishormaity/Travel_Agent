@@ -30,14 +30,17 @@ MESSAGES = {
 }
 
 
-def failure(status, request_id):
+def failure(status, request_id, reason=None):
     code, message = MESSAGES.get(status, MESSAGES[500])
+    if status == 429 and reason in {"provider_configuration", "provider_credits", "provider_rate_limit", "local_limit"}:
+        return {"code": code, "message": message, "request_id": request_id, "reason": reason,
+                "retryable": reason in {"provider_rate_limit", "local_limit"}}
     return {"code": code, "message": message, "request_id": request_id,
             "retryable": status in {409, 429, 502, 503, 504}}
 
 
-def error_response(status, request_id):
-    return JSONResponse(failure(status, request_id), status_code=status,
+def error_response(status, request_id, reason=None):
+    return JSONResponse(failure(status, request_id, reason), status_code=status,
                         headers={"WWW-Authenticate": "Bearer"} if status == 401 else {})
 
 
@@ -103,6 +106,7 @@ class Boundary:
 
         timer = None
         remaining = 32768
+        reason = None
         try:
             headers = Headers(scope=scope)
             size = headers.get("content-length", "0")
@@ -122,13 +126,14 @@ class Boundary:
             status = 429
         except Rejected as exc:
             status = exc.status
+            reason = exc.reason
             ops.record("rejection",status)
         except Exception as exc:
             ops.diagnose("http_stream" if started else "http_dispatch", exc)
             status = 500
         timer = None
         if not started:
-            await error_response(status, request_id)(scope, receive, respond)
+            await error_response(status, request_id, reason)(scope, receive, respond)
 
 
 def visitor(request: Request):

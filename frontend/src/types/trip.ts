@@ -67,7 +67,19 @@ const recommendation=shape({name:required,city:required,savings:money,dates:text
 const planning=shape({version:choice("travel.v1"),feasibility:choice("provisional","feasible"),
   issues:list(text),stays:list(recommendation),alternatives:list(recommendation),
   separate:list(shape({name:text,amount:money,currency:str}))})
-const trip=shape({planning:maybe(planning),observations:maybe(list(shape({tool:text,source:text,
+export function quotaMessage(reason:unknown){
+  switch(reason){
+    case "provider_configuration": return "The service is missing a provider key or quota rule. The operator needs to check configuration."
+    case "provider_credits": return "The configured provider credits are exhausted. The operator needs to verify the remaining allowance."
+    case "provider_rate_limit": return "The provider is rate limiting requests. Please wait before trying again."
+    case "local_limit": return "The planner reached its own request limit."
+  }
+}
+const issue=shape({
+  provider:choice("fli","octotrip","geoapify","apify","openmeteo","weatherapi","currency","hasdata","maqami","ticketlens","obo"),
+  reason:choice("provider_configuration","provider_credits","provider_rate_limit","local_limit")
+})
+const trip=shape({provider_issues:maybe(list(issue)),planning:maybe(planning),observations:maybe(list(shape({tool:text,source:text,
   retrieved_at:str,expires_at:str,freshness:text}))),trip_id:required,title:required,status,destinations:list(text),overview:text,final_response:text,
   travel_dates:shape({formatted:text}),travelers:shape({label:text}),occupancy:maybe(shape(occupancy)),
   latency:maybe(shape({formatted:str,total_latency_ms:number})),flights:list(flight),hotels:list(hotel),

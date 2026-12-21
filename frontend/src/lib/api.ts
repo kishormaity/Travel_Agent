@@ -1,4 +1,4 @@
-import {tripList,status, invalid, PublicError, record, required, structured, tripEnvelope, type ProgressEventPayload} from "../types/trip"
+import {tripList,status, invalid, PublicError, quotaMessage, record, required, structured, tripEnvelope, type ProgressEventPayload} from "../types/trip"
 
 const base=(process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000").replace(/\/+$/,"")+"/api/v1"
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/
@@ -42,6 +42,11 @@ async function send(path:string,options:RequestInit,owner?:Session){
     throw new PublicError("The server is still starting. Please try again shortly.")
   if(!res.ok){
     if(res.status===401 && owner && owner===current) clear()
+    if(res.status===429){
+      const error=await res.json().catch(()=>null)
+      const message=quotaMessage(error?.reason)
+      if(message) throw new PublicError(message)
+    }
     throw new PublicError(messages[res.status] ?? "The planner could not complete your request.")
   }
   return res
@@ -159,7 +164,7 @@ export async function readStream(res:Response,cid:string,progress?:(p:ProgressEv
           const status=required(e.status)
           if(!["running","pending","ready","completed","failed","skipped","cancelled"].includes(status)) invalid()
           progress?.({task_id:e.task_id,status,description:"Task "+e.task_id})
-        }else if(e.type==="error") throw new PublicError("The update failed. Please try again.")
+        }else if(e.type==="error") throw new PublicError(quotaMessage(e.reason) ?? "The update failed. Please try again.")
         else if(e.type==="final_response") final=finalResult(e)
         // Ignore future nonterminal event types only after identity checks.
       }

@@ -266,7 +266,7 @@ class GeocodingService:
                 ops.travel_attempt("geoapify")
                 response = client.get(self.BASE_URL, params=params)
 
-                check_response(response)
+                check_response(response, "geoapify")
                 response.raise_for_status()
                 data = response.json()
 

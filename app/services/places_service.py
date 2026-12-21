@@ -133,7 +133,7 @@ class PlacesService:
             with httpx.Client(timeout=ops.remaining(10.0)) as client:
                 ops.travel_attempt("geoapify", (api_limit+19)//20)
                 response = client.get(self.BASE_URL, params=params)
-                check_response(response)
+                check_response(response, "geoapify")
                 response.raise_for_status()
                 data = response.json()
                 from app.schemas.api.response_models import PlacesResponseModel

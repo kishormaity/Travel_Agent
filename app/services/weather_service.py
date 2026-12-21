@@ -1,4 +1,4 @@
-from app.core.provider_limits import check_response
+from app.core.provider_limits import check_response, usage
 from app.core import operations as ops
 import datetime
 from typing import Optional, List, Dict, Any
@@ -57,7 +57,7 @@ class WeatherService:
                 ops.travel_attempt("openmeteo")
                 response = client.get("https://geocoding-api.open-meteo.com/v1/search",
                                       params={"name": city, "count": 5})
-                check_response(response)
+                check_response(response, "openmeteo")
                 response.raise_for_status()
                 results = response.json().get("results", [])
                 if len(results) != 1:
@@ -78,7 +78,7 @@ class WeatherService:
                 with httpx.Client(timeout=ops.remaining(8)) as client:
                     ops.travel_attempt("weatherapi")
                     response = client.get(f"{self.base_url}/current.json", params={"key": self.api_key, "q": city})
-                    check_response(response)
+                    check_response(response, "weatherapi")
                     response.raise_for_status()
                     payload = response.json()
                     obs = payload["current"]
@@ -94,6 +94,9 @@ class WeatherService:
                                     observation_time=obs["last_updated"], provider="WeatherAPI",
                                     data_type="realtime_observation", historical_climate_data_available=False,
                                     forecast_notice="Current conditions. Not a forecast for future travel.")
+            except ops.QuotaExceeded:
+                if "weatherapi" not in (usage.get() or {}).get("blocked", {}):
+                    raise
             except (httpx.HTTPError, KeyError, ValueError):
                 logger.warning("Current observation unavailable, trying daily weather")
 
@@ -113,11 +116,16 @@ class WeatherService:
                     ops.travel_attempt("openmeteo")
                     response = client.get(url, params={**params, **extra})
                     if response.status_code != 200:
-                        check_response(response)
+                        check_response(response, "openmeteo")
                         response.raise_for_status()
                     daily = response.json()["daily"]
                     return {key: {k: v[i] for k, v in daily.items() if isinstance(v, list) and i < len(v)}
                             for i, key in enumerate(daily["time"])}
+            except ops.QuotaExceeded as exc:
+                if "openmeteo" not in (usage.get() or {}).get("blocked", {}):
+                    raise
+                errors.append(exc)
+                return {}
             except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
                 errors.append(exc)
                 return {}

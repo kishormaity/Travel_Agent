@@ -214,6 +214,7 @@ async def test_production_discovery_refresh_respects_partial_policy(monkeypatch)
         await INITIALIZE(mgr)
         assert sorted(calls) == ["fli", "flight_octotrip"]
         assert mgr.check_health()["providers"]["maqami"]["status"] == "degraded"
+        assert mgr._refresh > time.monotonic() + 500  # No fast polling for omitted rules.
         counter = usage.set({"calls": 0})
         flag = ops.quota_event.set(Event())
         try:

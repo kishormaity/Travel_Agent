@@ -2,6 +2,10 @@ import {Plane, Building2, MapPin, Landmark} from "lucide-react"
 import {Props, Panel, Card, price} from "./shared"
 import {RenderFormattedBlocks} from "../FormattedOutputViewer"
 import {useTripStore} from "../../store/useTripStore"
+import {quotaMessage} from "../../types/trip"
+
+const providers={fli:"Fli",octotrip:"OctoTrip",geoapify:"Geoapify",apify:"Apify",openmeteo:"Open-Meteo",
+  weatherapi:"WeatherAPI",currency:"Frankfurter",hasdata:"HasData",maqami:"MAQAMI",ticketlens:"TicketLens",obo:"OBO"}
 
 export function OverviewTab({trip}:Props){
   const select=useTripStore(s=>s.setActiveTab)
@@ -11,6 +15,10 @@ export function OverviewTab({trip}:Props){
   ] as const
   const b=trip.budget
   return <Panel title="Trip Overview">
+    {!!trip.provider_issues?.length && <section role="status" className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-950">
+      <strong>Some trip information is unavailable</strong>
+      {trip.provider_issues.map(({provider,reason})=><p key={provider}>{providers[provider]} · {quotaMessage(reason)}</p>)}
+    </section>}
     <div className="grid gap-5 lg:grid-cols-3">
       <div className="min-w-0 space-y-5 lg:col-span-2">
         <p className="rounded-xl bg-emerald-50 text-emerald-950 p-3">Generated suggestions. Confirm availability and quote coverage with providers.</p>

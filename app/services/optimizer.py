@@ -57,13 +57,13 @@ def matrix(rows):
     if not 2<=len(valid)<=9 or len({r["name"] for r in valid})!=len(valid):
         return {}
     points = [dict(location=list(reversed(point(r)))) for r in valid]
-    ops.travel_attempt("geoapify",len(valid)**2)
     try:
+        ops.travel_attempt("geoapify",len(valid)**2)
         response = httpx.post("https://api.geoapify.com/v1/routematrix",
                               params={"apiKey":settings.geoapify_api_key},
                               json=dict(mode="drive",sources=points,targets=points),
                               timeout=ops.remaining(8))
-        check_response(response)
+        check_response(response, "geoapify")
         response.raise_for_status()
         edges = {}
         for line in response.json()["sources_to_targets"]:
@@ -73,6 +73,10 @@ def matrix(rows):
                     if number(cell.get("time")) is not None:
                         edges[valid[a]["name"],valid[b]["name"]] = math.ceil(cell["time"]/60)
         return edges
+    except ops.QuotaExceeded:
+        if "geoapify" not in (usage.get() or {}).get("blocked", {}):
+            raise
+        return {}
     except (httpx.HTTPError,TypeError,KeyError,ValueError):
         return {}
 

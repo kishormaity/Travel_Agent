@@ -71,7 +71,7 @@ class CurrencyService:
                     params=params,
                 )
 
-                check_response(response)
+                check_response(response, "currency")
                 response.raise_for_status()
 
                 data = response.json()

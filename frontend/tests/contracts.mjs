@@ -75,6 +75,19 @@ function issue(){
   return {token:["v1","a".repeat(48),now,now+120,"b".repeat(64)].join("."),expires_at:now+120}
 }
 const original=global.fetch
+test("quota failures use fixed messages in HTTP, SSE and saved partial results",async()=>{
+  for(const [reason,pattern] of [["provider_configuration",/missing a provider key/],
+    ["provider_credits",/credits are exhausted/],["provider_rate_limit",/rate limiting/],["local_limit",/own request limit/]]){
+    global.fetch=async url=>url.endsWith("/ready")?ready():url.endsWith("/session")?Response.json(issue()):
+      Response.json({reason,message:"PRIVATE"},{status:429})
+    await assert.rejects(api.planTripWithApi(payload(form),new AbortController().signal),pattern)
+    await assert.rejects(api.readStream(stream([events[0],{type:"error",reason}]),cid),pattern)
+    const html=render("Overview",{provider_issues:[{provider:"geoapify",reason}]})
+    assert.match(html,/Geoapify/)
+    assert.match(html,pattern)
+  }
+  assert.throws(()=>render("Overview",{provider_issues:[{provider:"geoapify",reason:"PRIVATE"}]}))
+})
 test.afterEach(async()=>{
   global.fetch=async()=>Response.json({})
   await api.revoke()

@@ -100,7 +100,7 @@ def _normalize_apify_attractions(raw_data: Any, city: str, limit: Optional[int] 
                         headers=headers,
                         timeout=ops.remaining(65.0),
                     )
-                    check_response(run_resp)
+                    check_response(run_resp, "apify")
                     if run_resp.status_code == 200:
                         run_data = run_resp.json().get("data", {})
                         dataset_id = run_data.get("defaultDatasetId") or dataset_id
@@ -115,7 +115,7 @@ def _normalize_apify_attractions(raw_data: Any, city: str, limit: Optional[int] 
                     headers=headers,
                     timeout=ops.remaining(20.0),
                 )
-                check_response(res)
+                check_response(res, "apify")
                 if res.status_code == 200:
                     ds_items = res.json()
                     if isinstance(ds_items, list) and ds_items:

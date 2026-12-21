@@ -92,7 +92,8 @@ class ProgressBridge:
                         "status": result.get("status", "estimated"), "structured_data": result["structured_data"],
                         "revision_saved": result.get("revision_saved", False)}
         except Exception as exc:
-            terminal = {"type": "error", **failure(exc.status if isinstance(exc, Rejected) else 500, None)}
+            details = failure(exc.status, None, exc.reason) if isinstance(exc, Rejected) else failure(500, None)
+            terminal = {"type": "error", **details}
         self.send(terminal)
 
     async def events(self, cid, request_id):

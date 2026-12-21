@@ -1,5 +1,6 @@
 from app.core import operations as ops
 from app.core import flight_verification as verification
+from app.core.provider_limits import record_denial
 """
 Remote Hosted MCP Client Manager.
 Uses MultiServerMCPClient from langchain-mcp-adapters to connect to remote hosted
@@ -212,25 +213,28 @@ class RemoteMCPClientManager:
                 ops.record("degraded")
                 return
 
+            from app.core.provider_limits import limits
+            skipped = set()
+
             async def discover(name):
+                provider = name.removeprefix("flight_")
                 if not settings.provider_enabled(name):
+                    skipped.add(name)
                     return name, []
                 try:
-                    from app.core.provider_limits import limits
-                    provider = name.removeprefix("flight_")
                     if verification.MODE == "fli" and provider == "octotrip":
+                        skipped.add(name)
                         return name, []
                     # Optional discovery must not stop an active plan for a missing rule.
                     if limits.production and provider not in limits.config:
+                        skipped.add(name)
                         return name, []
                     limits.reserve(provider)
                     cap = ops.remaining(8)
                     return name,await asyncio.wait_for(client.get_tools(server_name=name),cap)
                 except Exception as error:
-                    if getattr(getattr(error,"response",None),"status_code",None)==429:
-                        event = ops.quota_event.get()
-                        if event is not None:
-                            event.set()
+                    if getattr(error,"status_code",None)==429 or getattr(getattr(error,"response",None),"status_code",None)==429:
+                        record_denial("upstream_429", provider)
                     return name,[]
 
             results = await asyncio.gather(*(discover(n) for n in client.connections)) if client else []
@@ -249,7 +253,9 @@ class RemoteMCPClientManager:
             if degraded:
                 ops.record("degraded")
             self._provider_status, self._tools_cache, self._client = status,cache,client
-            self._refresh = time.monotonic()+(30 if degraded else 600)
+            # A policy omission cannot recover by rediscovering every other server.
+            retry = any(not tools and name not in skipped for name, tools in results)
+            self._refresh = time.monotonic()+(30 if retry else 600)
             self._initialized = True
 
     def ensure_initialized(self):
@@ -286,6 +292,12 @@ class RemoteMCPClientManager:
         denied = {"success": False, "error": "Operation denied", "security_violation": True}
         candidates = (tool_name, *ALIASES.get(tool_name, ()))
         matches = [(key, self._tools_cache[key]) for key in candidates if key in self._tools_cache]
+        if not matches and is_remote_tool_permitted(agent_name, tool_name):
+            from app.core.provider_limits import limits
+            name = "fli" if tool_name in ("search_flights","search_dates") else tool_name.removeprefix("flight_").split("_")[0]
+            if limits.production and name not in limits.config and settings.provider_enabled(name):
+                record_denial("missing_rule", name)
+                return {"success":False,"error":"Provider unavailable","code":"rate_limit"}
         if len(matches) != 1:
             return denied
         canonical, tool = matches[0]
@@ -315,11 +327,11 @@ class RemoteMCPClientManager:
             return {"success": False, "error": "Invalid operation arguments"}
 
         bounded_fli = verification.MODE and canonical in ("search_flights", "fli_search_flights")
+        provider = "fli" if canonical in ("search_flights","search_dates") else canonical.removeprefix("flight_").split("_")[0]
         t0 = time.monotonic()
         try:
             cap = ops.remaining(settings.remote_mcp_timeout)
             from app.core.provider_limits import limits
-            provider = "fli" if canonical in ("search_flights","search_dates") else canonical.removeprefix("flight_").split("_")[0]
             verification.reserve_search(provider, canonical, arguments)
             limits.reserve(provider)
             ops.attempts.charge("travel")
@@ -341,9 +353,7 @@ class RemoteMCPClientManager:
             if bounded_fli:
                 verification.record_attempts("transport_failure", None)
             if getattr(e,"status_code",None)==429 or getattr(getattr(e,"response",None),"status_code",None)==429:
-                event = ops.quota_event.get()
-                if event is not None:
-                    event.set()
+                record_denial("upstream_429", provider)
                 return {"success":False,"code":"rate_limit","error":"Usage limit reached"}
             duration_ms = (time.monotonic() - t0) * 1000.0
             logger.error(f"[{agent_name}] Remote MCP tool '{tool_name}' execution error after {duration_ms:.2f}ms")

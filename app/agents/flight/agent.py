@@ -1,6 +1,6 @@
 from app.core import operations as ops
 from app.core import flight_verification as verification
-from app.core.provider_limits import stop
+from app.core.provider_limits import stop, usage
 import os
 import sys
 import subprocess
@@ -233,7 +233,9 @@ class FlightAgent:
                 logger.info(f"[{self.agent_name}] FLI success={bool(fli_res.get('success'))}")
 
                 if fli_res.get("code") == "rate_limit":
-                    stop()
+                    if "fli" not in (usage.get() or {}).get("blocked", {}):
+                        stop()
+                    raise ops.QuotaExceeded()
                 if fli_res.get("code") == "timeout":
                     failure_kind = "timeout"
                 if fli_res.get("success"):
@@ -242,7 +244,7 @@ class FlightAgent:
                     if isinstance(parsed, dict):
                         status = parsed.get("http_status")
                         if status == 429:
-                            stop()
+                            stop("upstream_429", "fli")
                         if status in (401, 403):
                             return failed("access_denied")
                         if parsed.get("error_type") == "timeout":
@@ -392,7 +394,9 @@ class FlightAgent:
                         arguments=ot_args,
                     )
                     if ot_res.get("code")=="rate_limit":
-                        stop()
+                        if "octotrip" not in (usage.get() or {}).get("blocked", {}):
+                            stop()
+                        raise ops.QuotaExceeded()
                     if verification.MODE and verification.denied.is_set():
                         return failed("access_denied", "flight_octotrip")
                     if verification.MODE and ot_res.get("code") == "timeout":
@@ -411,7 +415,7 @@ class FlightAgent:
                     raw_data = ot_res.get("data")
                     parsed = extract_raw_json(raw_data)
                     if isinstance(parsed, dict) and parsed.get("http_status") == 429:
-                        stop()
+                        stop("upstream_429", "octotrip")
                     if isinstance(parsed, dict) and parsed.get("http_status") in (401, 403):
                         return failed("access_denied", "flight_octotrip")
                     if isinstance(parsed, dict) and (parsed.get("success") is False or parsed.get("error")):

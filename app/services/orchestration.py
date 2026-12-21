@@ -42,9 +42,35 @@ def public_data(value, secrets_to_hide):
     return value
 
 
+def has_travel_results(data):
+    """A provider label or a generated itinerary alone is not a usable partial result."""
+    if any(row.get("origin") and row.get("destination") and
+           (row.get("airline") or row.get("flight_number") or row.get("departure_time"))
+           for row in data.get("flights", [])):
+        return True
+    if any(row.get("name") or row.get("property_name")
+           for section in ("hotels", "attractions") for row in data.get(section, [])):
+        return True
+    if any(row.get("origin") and row.get("destination") and
+           (row.get("distance_km") is not None or row.get("duration_minutes") is not None)
+           for row in data.get("routes", [])):
+        return True
+    for weather in data.get("weather", []):
+        if weather.get("data_type") == "unavailable":
+            continue
+        for row in (weather, *(weather.get("daily_forecast") or [])):
+            if not isinstance(row, dict) or row.get("data_type") == "unavailable":
+                continue
+            if row.get("condition") or any(type(row.get(field)) in (int, float) for field in
+                                          ("temperature_c", "temp_min_c", "temp_max_c", "precipitation_probability")):
+                return True
+    return False
+
+
 class Rejected(Exception):
-    def __init__(self, status: int):
+    def __init__(self, status: int, reason=None):
         self.status = status
+        self.reason = reason
 
 
 @dataclass
@@ -257,9 +283,14 @@ class Orchestrator:
             def execute():
                 token = ops.deadline.set(expires)
                 identity = ops.request.set(request_id)
-                from app.core.provider_limits import usage
-                usage_token = usage.set({"calls":0})
+                from app.core.provider_limits import plan_budget, usage
+                budget = plan_budget(goal)
+                usage_token = usage.set(budget)
                 exhausted = ops.quota_event.set(ops.Event())
+
+                def denied():
+                    return Rejected(429, budget.get("fatal"))
+
                 stage = "requirements"
                 try:
                     ops.remaining()
@@ -275,7 +306,7 @@ class Orchestrator:
                     )
                     ops.remaining()
                     if ops.quota_event.get().is_set():
-                        raise Rejected(429)
+                        raise denied()
                     stage = "response"
                     private = [v for k, v in vars(settings).items()
                                if k.endswith(("_api_key", "_api_token")) and v]
@@ -288,7 +319,18 @@ class Orchestrator:
 
                     response = clean(finish(dict(result, _validated=memory.requirements, _source=memory.source), conversation.id))
                     if ops.quota_event.get().is_set():
-                        raise Rejected(429)
+                        raise denied()
+                    blocked = budget["blocked"].copy()
+                    if blocked:
+                        data = response.get("structured_data") or {}
+                        if not has_travel_results(data):
+                            raise Rejected(429, next(iter(blocked.values())))
+                        data["provider_issues"] = [
+                            {"provider": name, "reason": blocked[name]} for name in sorted(blocked)
+                        ]
+                        response["status"] = data["status"] = "partial"
+                        if data.get("planning"):
+                            data["planning"]["feasibility"] = "provisional"
                     try:
                         if len(json.dumps(response, allow_nan=False).encode()) > 1_000_000:
                             raise Rejected(502)
@@ -307,9 +349,9 @@ class Orchestrator:
                             raise Rejected(409)
                     return response
                 except ops.QuotaExceeded:
-                    raise Rejected(429) from None
+                    raise denied() from None
                 except ops.ModelFailure as exc:
-                    raise Rejected(429 if ops.quota_event.get().is_set() else exc.status) from None
+                    raise (denied() if ops.quota_event.get().is_set() else Rejected(exc.status)) from None
                 except TimeoutError as exc:
                     ops.diagnose(stage, exc)
                     ops.record("worker_timeout")
@@ -318,7 +360,7 @@ class Orchestrator:
                     if not isinstance(exc, Rejected):
                         ops.diagnose(stage, exc)
                     if ops.quota_event.get().is_set():
-                        raise Rejected(429) from None
+                        raise denied() from None
                     if time.monotonic() >= expires:
                         ops.record("worker_timeout")
                         raise Rejected(504) from None
