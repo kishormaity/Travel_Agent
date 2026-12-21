@@ -8,7 +8,7 @@ from sqlalchemy.exc import OperationalError, TimeoutError as PoolTimeout
 from app.database import engine as db
 
 
-URI = ("postgresql://PRIVATE_USER:PRIVATE_PASSWORD@ep-PRIVATE-pooler.region.neon.tech:5432/"
+URI = ("postgresql://PRIVATE:PRIVATE@ep-PRIVATE-pooler.region.neon.tech:5432/"
        "PRIVATE_DATABASE?sslmode=verify-full&sslrootcert=system&channel_binding=require")
 
 
