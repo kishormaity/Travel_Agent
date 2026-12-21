@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from threading import Event
 from concurrent.futures import ThreadPoolExecutor
 
+from trip_form_fixture import trip_form
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
@@ -60,7 +61,7 @@ def auth(c):
 
 
 def plan(c, a, name="Jaipur"):
-    result = c.post(TRIPS, headers=a, json={"destination": name, "days": 3})
+    result = c.post(TRIPS, headers=a, json=trip_form(name))
     assert result.status_code == 200
     return result.json()
 
@@ -240,7 +241,7 @@ def test_oversize_rejected(monkeypatch):
     with restart(monkeypatch) as (c, service, agent):
         a = auth(c)
         agent.run_full = lambda **kw: {"final_response":"x"*500001}
-        assert c.post(TRIPS,headers=a,json={"destination":"Jaipur"}).status_code == 502
+        assert c.post(TRIPS,headers=a,json=trip_form()).status_code == 502
         assert count(service,"trips") == count(service,"messages") == 0
         assert service.active == 0
 
@@ -284,7 +285,7 @@ def test_initial_write_failure_and_retry(monkeypatch):
         a = auth(c)
         with service.engine.begin() as conn:
             conn.execute(text("ALTER TABLE trip_revisions ADD CONSTRAINT force_failure CHECK(false)"))
-        result = c.post(TRIPS, headers=a, json={"destination":"Jaipur"})
+        result = c.post(TRIPS, headers=a, json=trip_form())
         assert result.status_code == 503 and len(agent.calls) == 1
         assert count(service,"messages") == count(service,"trips") == 0
         assert service.active == 0

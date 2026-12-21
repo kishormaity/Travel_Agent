@@ -93,6 +93,30 @@ async function test(){
     await run("((el)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,"+JSON.stringify(value)+"); el.dispatchEvent(new Event('input',{bubbles:true}))})(document.querySelector("+JSON.stringify(selector)+"))")
     await sleep(80)
   }
+  async function completeFields(){
+    const disabled=()=>run("document.querySelector('form button[type=submit]').disabled")
+    assert.ok(await disabled())
+    const press=async selector=>{
+      await run("document.querySelector("+JSON.stringify(selector)+").click()")
+      await sleep(100)
+    }
+    await press('[aria-label="Origin City / Airport *"]')
+    await fill('[aria-label="Search origins"]',"Delhi")
+    await click("Use Delhi")
+    await fill('[aria-label="Departure date"]',"2027-03-01")
+    await press('[aria-label="Travellers *"]')
+    await press('[aria-label="Increase adults"]')
+    await click("Done")
+    await press('[aria-label="Cabin Class *"]')
+    await press('[data-choice="ECONOMY"]')
+    await press('[aria-label="Flight Stops *"]')
+    await press('[data-choice="ANY"]')
+    await fill('[aria-label="Total budget"]',"90000")
+    assert.ok(await disabled())
+    await fill('[aria-label="Return date"]',"2027-03-04")
+    assert.equal(await disabled(),false)
+    await waitFor("4 Days Trip")
+  }
   const plan=async note=>{
     await fill('[placeholder="Optional preferences"]',note)
     await click("Plan Trip","form button[type=submit]")
@@ -105,7 +129,10 @@ async function test(){
   await until(()=>fetch(api+"/trips").then(r=>r.status===401).catch(()=>false),"FastAPI")
   const auth=async()=>({Authorization:"Bearer "+(await (await fetch(api+"/session",{method:"POST"})).json()).token,"Content-Type":"application/json"})
   const a=await auth(),b=await auth()
-  const first=await (await fetch(api+"/trips",{method:"POST",headers:a,body:JSON.stringify({destination:"Jaipur",origin:"Delhi",days:5,travelers:1})})).json()
+  assert.equal((await fetch(api+"/trips",{method:"POST",headers:a,body:JSON.stringify({destination:"Jaipur"})})).status,422)
+  const first=await (await fetch(api+"/trips",{method:"POST",headers:a,body:JSON.stringify({
+    destination:"Jaipur",origin:"Delhi",days:5,travelers:1,adults:1,children:0,infants:0,
+    trip_type:"oneway",start_date:"2027-03-01",cabin_class:"ECONOMY",max_stops:"ANY",budget:90000})})).json()
   assert.ok(first.trip_id)
   assert.equal((await fetch(api+"/trips/"+first.trip_id,{headers:b})).status,404)
   assert.equal((await fetch(api+"/chat",{method:"POST",headers:b,body:JSON.stringify({message:"Hello",conversation_id:first.conversation_id})})).status,404)
@@ -126,6 +153,7 @@ async function test(){
   },"destination picker")
   await fill('[aria-label="Search destinations"]',"Jaipur")
   await click("Use Jaipur")
+  await completeFields()
   await shot("planner")
   await size(390,844)
   await shot("mobile-planner")
@@ -205,6 +233,7 @@ async function test(){
   },"destination picker")
   await fill('[aria-label="Search destinations"]',"Jaipur")
   await click("Use Jaipur")
+  await completeFields()
   await plan("failure")
   await waitFor("Travel providers unavailable")
   await plan("broken")
@@ -226,6 +255,7 @@ async function test(){
   },"destination picker")
   await fill('[aria-label="Search destinations"]',"Jaipur")
   await click("Use Jaipur")
+  await completeFields()
   await plan("original-note")
   await waitFor("Keep your itinerary flexible")
   await plan("second")
@@ -244,7 +274,8 @@ async function test(){
   await shot("restored")
   await run("document.querySelector('input[name=save]').click()")
   await chat("restore-context Plan a 3-day Jaipur trip")
-  await waitFor("Task 1")
+  // The dated form schedules flight and place tasks concurrently. Either may update the live region first.
+  await until(()=>run("/^Task [1-3] /.test(document.querySelector('#loading')?.innerText || '')"),"trip task progress")
   await waitFor("Allow extra time between stops")
   await waitFor("Saved a new trip revision")
   await restart()

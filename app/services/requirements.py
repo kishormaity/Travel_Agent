@@ -11,6 +11,22 @@ CABINS = {"ECONOMY":"Y", "PREMIUM_ECONOMY":"W", "BUSINESS":"J", "FIRST":"F"}
 STOPS = {"ANY","NON_STOP","ONE_STOP","TWO_PLUS_STOPS"}
 
 
+def form_airport(value):
+    """Accept an exact city, IATA code or matching city (IATA) pair."""
+    from app.services.request_normalizer import KNOWN_AIRPORTS, CITY_TO_AIRPORT
+    text = value.strip()
+    if text.upper() in KNOWN_AIRPORTS:
+        return text.upper()
+    match = re.fullmatch(r"([^()]+?)\s*\(([a-zA-Z]{3})\)", text)
+    if match:
+        label, code = match[1].strip().lower(), match[2].upper()
+        if code in KNOWN_AIRPORTS and (KNOWN_AIRPORTS[code][0].lower() == label
+                                        or CITY_TO_AIRPORT.get(label) == code):
+            return code
+        return None
+    return CITY_TO_AIRPORT.get(text.lower()) if text != "GOA" else None
+
+
 def revise(previous, message):
     """Recognize explicit, unambiguous corrections only. Reject inconsistent changes together."""
     from app.api.v1.endpoints.trips import CreateTripRequest
@@ -106,6 +122,13 @@ def cities_for(destination):
     return cities
 
 
+class FormConstraintError(ValueError):
+    """A missing authoritative field cannot be repaired by guessing."""
+    def __init__(self, reason, message):
+        self.reason = reason
+        super().__init__(message)
+
+
 def constrain(name, args, facts):
     if not facts:
         return
@@ -121,7 +144,7 @@ def constrain(name, args, facts):
             args[key] = facts[key]
         args["trip_class"] = CABINS[facts["cabin_class"]]
         if not start:
-            raise ValueError("Flight date requires confirmation")
+            raise FormConstraintError("missing_flight_date", "Flight date requires confirmation")
         args["flight_date"] = start
         if facts["trip_type"]=="oneway":
             args.pop("return_date",None)
@@ -134,10 +157,10 @@ def constrain(name, args, facts):
                 _, city, explicit = next(locations(original.strip()))
                 if explicit:
                     city += f" ({explicit})"
-            code = resolve_airport_code(city)
+            code = form_airport(original) or resolve_airport_code(city)
             from app.services.request_normalizer import KNOWN_AIRPORTS
             if code not in KNOWN_AIRPORTS:
-                raise ValueError("Airport requires confirmation")
+                raise FormConstraintError("unknown_airport", "Airport requires confirmation")
             args[key] = code
     if name in {"search_hotels","get_current_weather","search_places"}:
         if len(cities)==1:

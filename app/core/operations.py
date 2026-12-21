@@ -57,7 +57,7 @@ def diagnostic_id():
         return identity
 
 
-def diagnose(stage: str, error: Exception):
+def diagnose(stage: str, error: Exception, *, reason=None):
     """Log only internal labels and code locations, never exception text or locals."""
     identity = diagnostic_id()
     if not identity:
@@ -72,8 +72,12 @@ def diagnose(stage: str, error: Exception):
     name = type(error).__name__
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,63}", name):
         name = "Exception"
+    reasons = {"invalid_cabin", "invalid_preferences", "invalid_json", "invalid_schema",
+               "missing_flight_date", "unknown_airport", "invalid_arguments", "scope_mismatch",
+               "invalid_dependency", "repeated_invalid_plan", "missing_flight_task", "invalid_plan"}
+    suffix = " reason=" + reason if reason in reasons else ""
     logging.getLogger("wayfarer.diagnostics").warning(
-        "request_id=%s stage=%s exception=%s source=%s", identity, stage, name, source,
+        "request_id=%s stage=%s exception=%s source=%s%s", identity, stage, name, source, suffix,
     )
 
 

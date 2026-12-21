@@ -34,7 +34,38 @@ class PlanningPipelineState(TypedDict):
     # Outputs returned to Parent state
     validation_result: ValidationResult
 
-def build_prompt_node(state: PlanningPipelineState) -> dict:
+def reject_plan(config, validation, reason, proposal, error):
+    """Compare normalized tool inputs within this run. Never log model text or inputs."""
+    from app.core import operations as ops
+    from hashlib import sha256
+    history = config.get("configurable", {}).get("validation_history")
+    if history is not None:
+        if isinstance(proposal, dict) and isinstance(proposal.get("tasks"), list):
+            proposal = proposal["tasks"]
+        if isinstance(proposal, list):
+            proposal = [{k: t.get(k, default) for k, default in
+                         (("tool_name", None), ("arguments", {}), ("depends_on", []))}
+                        if isinstance(t, dict) else t for t in proposal]
+        try:
+            # Task position defines IDs for dependencies. Only independent tasks
+            # may be reordered without changing the meaning of a proposal.
+            if isinstance(proposal, list) and all(
+                isinstance(task, dict) and task["depends_on"] == [] for task in proposal
+            ):
+                proposal = sorted(proposal, key=lambda task: json.dumps(task, sort_keys=True))
+            canonical = json.dumps(proposal, sort_keys=True, separators=(",", ":"))
+        except (ValueError, TypeError, RecursionError):
+            canonical = "invalid"
+        key = sha256(canonical.encode("utf8")).digest()
+        if key in history["seen"]:
+            validation.recoverable = Recoverability.FATAL
+            reason = "repeated_invalid_plan"
+        history["seen"].add(key)
+        history["reason"] = reason
+    ops.diagnose("planner_validation", error, reason=reason)
+
+
+def build_prompt_node(state: PlanningPipelineState, config: RunnableConfig = None) -> dict:
     """Prepares prompt templates and system variables for the planner LLM."""
     replan_count = state.get("replan_count", 0)
     user_request = state["user_request"]
@@ -79,6 +110,15 @@ def build_prompt_node(state: PlanningPipelineState) -> dict:
         )
         max_existing_id = 0
         
+    history = (config or {}).get("configurable", {}).get("validation_history", {})
+    if replan_count and history.get("reason"):
+        system_prompt += "\nPrevious rejection: " + history["reason"] + ". Correct it without repeating the rejected tasks."
+    from app.services.scope import scope
+    if scope(user_request) == "search_flights":
+        system_prompt += "\nOnly propose search_flights. Do not add other tools."
+    system_prompt += ("\nReturn a single JSON object with a tasks array, without markdown. "
+                      "Use validated_fields exactly, including passenger counts, cabin, stops and dates. "
+                      "Never invent missing dates or airport codes.")
     # Inject Pydantic Schema and current date/time context
     from app.schemas.planner.planner_response import PlannerResponse
     json_schema_str = json.dumps(PlannerResponse.model_json_schema(), indent=2)
@@ -151,6 +191,7 @@ def parse_and_map_node(state: PlanningPipelineState, config: RunnableConfig) -> 
     model_name = config["configurable"].get("model_name")
     
     from app.schemas.planner.planner_response import PlannerResponse
+    reason, proposal = "invalid_json", llm_response if isinstance(llm_response,str) else None
     try:
         # Strip markdown wrapper blocks
         if not isinstance(llm_response,str):
@@ -164,8 +205,11 @@ def parse_and_map_node(state: PlanningPipelineState, config: RunnableConfig) -> 
         
         if len(cleaned) > 32768:
             raise ValueError("Proposal too large")
-        data = json.loads(cleaned)
+        proposal = cleaned
+        data = proposal = json.loads(cleaned)
+        reason = "invalid_schema"
         parsed = PlannerResponse.model_validate(data)
+        reason = "invalid_arguments"
         from app.services.requirements import constrain
         facts = state["planner_context"].requirements if state.get("planner_context") else {}
         from app.services.requirements import qualify_chat
@@ -174,15 +218,20 @@ def parse_and_map_node(state: PlanningPipelineState, config: RunnableConfig) -> 
             getattr(state.get("planner_context"),"qualified_destinations",()))
         from app.services.scope import scope, complete_tasks, windows
         intent = scope(state.get("user_request",""))
+        if intent == "search_flights" and not parsed.tasks and not execution_plan.tasks and facts:
+            reason = "missing_flight_task"
+            raise ValueError()
         if intent not in ("mixed","complete","components"):
             # Preserve edge identity by rejecting dependent cross-scope proposals.
             if any(t.tool_name!=intent for t in parsed.tasks):
                 if any(t.depends_on for t in parsed.tasks) or not any(t.tool_name==intent for t in parsed.tasks):
+                    reason = "scope_mismatch"
                     raise ValueError("Outside requested scope")
                 parsed.tasks = [t for t in parsed.tasks if t.tool_name==intent]
         for proposed in parsed.tasks:
             deps = proposed.depends_on
             if len(deps)!=len(set(deps)) or any(dep not in execution_plan.tasks and not max(execution_plan.tasks,default=0)<dep<=max(execution_plan.tasks,default=0)+len(parsed.tasks) for dep in deps):
+                reason = "invalid_dependency"
                 raise ValueError()
             if intent=="complete" and facts and proposed.tool_name=="search_hotels":
                 from app.services.requirements import cities_for
@@ -194,15 +243,18 @@ def parse_and_map_node(state: PlanningPipelineState, config: RunnableConfig) -> 
         if len(parsed.tasks) > 16 or len(parsed.tasks) + len(execution_plan.tasks) > 32:
             raise ValueError("Plan task limit exceeded")
     except Exception as e:
-        from app.core import operations as ops
-        ops.diagnose("planner_validation", e)
+        from app.services.requirements import FormConstraintError
+        terminal = isinstance(e, FormConstraintError)
+        if terminal:
+            reason = e.reason
         # Return invalid validation result directly back to parent
         val_result = ValidationResult(
             valid=False,
-            recoverable=Recoverability.RECOVERABLE,
+            recoverable=Recoverability.FATAL if terminal else Recoverability.RECOVERABLE,
             error_type=ValidationErrorType.INVALID_ARGUMENTS,
             message="Invalid planner output"
         )
+        reject_plan(config, val_result, reason, proposal, e)
         return {
             "validation_result": val_result,
             "execution_plan": ExecutionPlan(
@@ -347,7 +399,8 @@ def parse_and_map_node(state: PlanningPipelineState, config: RunnableConfig) -> 
     if intent=="complete" and facts:
         from app.services.optimizer import bound
         dest_cities = {c.title() for c in cities_for(facts["destination"])[:bound("MAX_CITIES",3)]}
-    if replan_count == 0 and intent in ("complete","mixed"):
+    # A repaired first proposal still needs full form planning until a task has actually run.
+    if not execution_plan.tasks and intent in ("complete","mixed"):
         for missing_city in sorted(dest_cities - places_cities):
             if len(new_tasks) >= 32:
                 return {"execution_plan": execution_plan, "validation_result": ValidationResult(
@@ -364,7 +417,7 @@ def parse_and_map_node(state: PlanningPipelineState, config: RunnableConfig) -> 
                 status=TaskStatus.PENDING,
             )
         
-    if replan_count==0 and intent=="complete" and facts and new_tasks:
+    if not execution_plan.tasks and intent=="complete" and facts and new_tasks:
         complete_tasks(new_tasks,facts)
 
     # In replanning, merge existing tasks with new tasks so historical results and dependency lineage are preserved

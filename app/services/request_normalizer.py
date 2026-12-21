@@ -33,6 +33,11 @@ class NormalizedTravelRequest(BaseModel):
 # ==============================================================================
 
 KNOWN_AIRPORTS: Dict[str, Tuple[str, str]] = {
+    "AMD": ("Ahmedabad", "India"),
+    "PNQ": ("Pune", "India"),
+    "LKO": ("Lucknow", "India"),
+    "IXC": ("Chandigarh", "India"),
+    "AGR": ("Agra", "India"),
     "DEL": ("Delhi", "India"),
     "BOM": ("Mumbai", "India"),
     "CCU": ("Kolkata", "India"),
@@ -76,6 +81,11 @@ KNOWN_AIRPORTS: Dict[str, Tuple[str, str]] = {
 }
 
 CITY_TO_AIRPORT: Dict[str, str] = {
+    "ahmedabad": "AMD",
+    "pune": "PNQ",
+    "lucknow": "LKO",
+    "chandigarh": "IXC",
+    "agra": "AGR",
     "delhi": "DEL",
     "new delhi": "DEL",
     "mumbai": "BOM",

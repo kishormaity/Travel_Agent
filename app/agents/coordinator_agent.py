@@ -242,6 +242,7 @@ class CoordinatorAgent:
                 "executor_router": self.executor_router,
                 "retry_policy": self.retry_policy,
                 "on_progress": on_progress,
+                "validation_history": {"seen": set()},
                 "user_request": user_goal,
             }
         }

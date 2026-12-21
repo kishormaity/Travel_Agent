@@ -135,6 +135,30 @@ class FlightAgent:
         mapped_cabin: str = self._map_cabin_class(kwargs.get("cabin_class") or trip_class)
         mapped_stops: str = self._map_max_stops(kwargs.get("max_stops", "ANY"))
 
+        def matches_request(offer):
+            # Both provider paths must enforce the same constraints before ranking.
+            if not offer.route_match:
+                return False
+            if kwargs.get("cabin_class"):
+                if (offer.origin, offer.destination) != (origin, destination):
+                    return False
+                if offer.departure_date and offer.departure_date != dep_date:
+                    return False
+                if offer.passenger_count and offer.passenger_count != adults + children + infants:
+                    return False
+            maximum = {"NON_STOP": 0, "ONE_STOP": 1, "TWO_PLUS_STOPS": 2}.get(mapped_stops)
+            if maximum is not None and max(offer.stops, offer.inbound_stops,
+                                           len(offer.segments)-1, len(offer.inbound_segments)-1) > maximum:
+                return False
+            if maximum == 0 and not offer.is_direct:
+                return False
+            fare = (offer.fare_type or "").upper().replace("_", " ")
+            if mapped_cabin == "ECONOMY":
+                return not any(word in fare for word in ("PREMIUM ECONOMY", "BUSINESS", "FIRST")) and fare not in {"W","J","C","F"}
+            allowed = {"PREMIUM_ECONOMY": ("PREMIUM ECONOMY", "W"), "BUSINESS": ("BUSINESS", "J", "C"),
+                       "FIRST": ("FIRST", "F")}[mapped_cabin]
+            return allowed[0] in fare or fare in allowed[1:]
+
         # Real-time search: No caching, always query live providers
         # The HTTP lifespan owns discovery. Only standalone callers bootstrap here.
         if not remote_mcp_manager._initialized:
@@ -255,23 +279,8 @@ class FlightAgent:
                                     is_round_trip_requested=bool(ret_date),
                                 )
 
-                                if not offer.segments or not offer.route_match:
+                                if not offer.segments or not matches_request(offer):
                                     continue
-                                # 2. Strict Stops Validation: Never inject connecting flights when Non-Stop was requested
-                                if mapped_stops == "NON_STOP" and (not offer.is_direct or offer.stops > 0):
-                                    continue
-                                if mapped_stops == "ONE_STOP" and offer.stops > 1:
-                                    continue
-
-                                # 3. Strict Cabin Validation: Never substitute unrequested classes
-                                offer_fare = (offer.fare_type or "").upper()
-                                if mapped_cabin == "BUSINESS" and "BUSINESS" not in offer_fare:
-                                    continue
-                                if mapped_cabin == "FIRST" and "FIRST" not in offer_fare:
-                                    continue
-                                if mapped_cabin == "PREMIUM_ECONOMY" and "PREMIUM" not in offer_fare:
-                                    continue
-
                                 res_list.append(offer)
                             except Exception as ne:
                                 logger.warning(f"[{self.agent_name}] Error normalizing Fli flight item: {ne}")
@@ -427,7 +436,7 @@ class FlightAgent:
                             infants=infants,
                             currency=preferred_currency,
                         )
-                        if offer.route_match:
+                        if matches_request(offer):
                             all_normalized_offers.append(offer)
 
                     if all_normalized_offers:

@@ -61,8 +61,8 @@ def test_graph_scope_and_cost(notes, budget, caplog):
         assert {"search_places", "get_current_weather"} <= set(seen)
         assert "reason=missing_rule" in caplog.text
         assert "stage=model_quota" not in caplog.text
-        assert "stage=model_usage memory=0 preferences=1 planner=1 reasoning=0 replanner=0" in caplog.text
-        assert budget.spent["groq"] == 2
+        assert "stage=model_usage memory=0 preferences=0 planner=1 reasoning=0 replanner=0" in caplog.text
+        assert budget.spent["groq"] == 1
     else:
         result = graph.run_full(trip_goal(form), memory=memory)
         assert seen == ["search_flights"]

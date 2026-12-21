@@ -1,4 +1,5 @@
 import json
+from trip_form_fixture import trip_form
 import pytest
 from fastapi.testclient import TestClient
 
@@ -85,8 +86,7 @@ def test_trip_chat_planner_context(client, capfd):
     agent.responder.client = Mock()
     agent.responder.client.invoke.return_value = AIMessage(content="SYNTHETIC_REPORT")
     a, b = auth(client), auth(client)
-    trip = client.post("/api/v1/trips", headers=a, json={
-        "destination": "Goa", "custom_notes": "TRIP_ALPHA"}).json()
+    trip = client.post("/api/v1/trips", headers=a, json=trip_form("Goa",custom_notes="TRIP_ALPHA",days=1)).json()
     for headers, message in [(a, "SECOND_CONTEXT"), (b, "THIRD_CONTEXT")]:
         assert client.post("/api/v1/chat", headers=headers, json={"message": message}).status_code == 200
         assert "TRIP_ALPHA" not in seen[-1]
@@ -95,7 +95,9 @@ def test_trip_chat_planner_context(client, capfd):
     assert "TRIP_ALPHA" in seen[-1] and "FOLLOW_UP" in seen[-1]
     assert "SECOND_CONTEXT" not in seen[-1] and "THIRD_CONTEXT" not in seen[-1]
     assert len(seen) == 4
-    agent.executor_router.execute.assert_called_once()
+    # A dated general form also schedules the flight component.
+    assert sorted(c.args[0].tool_name for c in agent.executor_router.execute.call_args_list) == [
+        "search_flights", "search_places"]
     saver = agent.checkpoint_provider.get_checkpointer()
     assert not saver.storage and not saver.writes and not saver.blobs
     logs = "".join(capfd.readouterr())
@@ -129,7 +131,7 @@ def test_session_capacity_and_eviction(client):
     service.coordinator.run_full = Mock(return_value={"final_response": "ok"})
     headers = auth(client)
     assert client.post("/api/v1/session").status_code == 503
-    old = client.post("/api/v1/trips", headers=headers, json={"destination": "Goa"}).json()
+    old = client.post("/api/v1/trips", headers=headers, json=trip_form("Goa")).json()
     assert client.post("/api/v1/chat", headers=headers, json={"message": "new"}).status_code == 503
     assert client.get("/api/v1/trips/"+old["trip_id"], headers=headers).json() == old
     assert client.post("/api/v1/chat", headers=headers, json={

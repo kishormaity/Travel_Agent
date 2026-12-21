@@ -62,7 +62,9 @@ test("reject malformed nested records",()=>{
 
 const {payload,useTripStore:store}=loadTS("../src/store/useTripStore")
 const {safeLink}=loadTS("../src/types/trip")
-const form={...store.getState().formState,destination:"Jaipur"}
+const blank=store.getState().formState
+const form={...blank,origin:"Delhi (DEL)",destination:"Jaipur",adults:1,travelers:1,
+  budget:90000,startDate:"2090-03-01",endDate:"2090-03-03",days:3,cabinClass:"ECONOMY",maxStops:"ANY"}
 function render(name,fields){
   const Component=loadTS("../src/components/tabs/"+name+"Tab")[name+"Tab"]
   const trip=api.parseTrip({...envelope,structured_data:{...data,...fields}}).structured_data
@@ -158,15 +160,26 @@ test("network rejection clears loading without exposing error details",async()=>
   assert.match(store.getState().errorMessage,/interrupted/)
   assert.equal(store.getState().trip,null)
 })
+test("explicit fields and exact airport identity before submission",()=>{
+  assert.throws(()=>payload(blank))
+  for(const key of ["origin","destination","startDate","endDate","adults","travelers","cabinClass","maxStops","budget"])
+    assert.throws(()=>payload({...form,[key]:blank[key]}))
+  for(const patch of [{origin:"XXX"},{destination:"Paris (DEL)"},{destination:"DEL"},{destination:"New Delhi"},
+    {destination:"London (XXX)"},{currency:"USD"},{infants:2,travelers:3},{travelers:2},
+    {startDate:"2000-01-01"},{endDate:form.startDate},{tripType:"oneway"},{endDate:"2090-04-01"}])
+    assert.throws(()=>payload({...form,...patch}))
+  assert.equal(payload({...form,destination:"Goa (GOX)"}).destination,"Goa (GOX)")
+  assert.equal(payload({...form,tripType:"oneway",endDate:"",days:4}).days,4)
+})
 test("form constraints and inclusive dates",()=>{
-  for(const patch of [{budget:0},{budget:Infinity},{days:32},{rooms:0},{adults:0},{children:-1},{infants:9},
+  for(const patch of [{budget:0},{budget:Infinity},{days:32,tripType:"oneway",endDate:""},{rooms:0},{adults:0},{children:-1},{infants:9},
     {currency:"XYZ"},{notes:"a".repeat(2001)},{maxStops:"bad"},{cabinClass:""},{origin:" "},{destination:""},
     {startDate:"2027-03-03",endDate:"2027-03-02"},{startDate:"2027-02-29"}])assert.throws(()=>payload({...form,...patch}))
-  const f={...form,children:2,budget:null,startDate:"2027-03-03",endDate:"2027-03-05"}
+  const f={...form,children:2,travelers:3,startDate:"2090-03-03",endDate:"2090-03-05"}
   assert.equal(payload(f).days,3)
   assert.equal(payload(f).travelers,3)
-  assert.equal(payload(f).budget,null)
-  assert.ok(!JSON.stringify(payload({...f,tripType:"oneway"})).includes("end_date"))
+  assert.throws(()=>payload({...f,budget:null}))
+  assert.ok(!JSON.stringify(payload({...f,tripType:"oneway",endDate:""})).includes("end_date"))
 })
 test("missing, null, empty and zero prices, ratings and fame",()=>{
   const html=render("Flights",{flights:[{price:null},{},{price:0,currency:"USD",fare_scope:"per_passenger"}]})

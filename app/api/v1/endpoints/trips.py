@@ -1,6 +1,6 @@
 from app.core import operations as ops
 import asyncio
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Literal
 from uuid import uuid4
 
@@ -71,6 +71,57 @@ class CreateTripRequest(BaseModel):
             if not 1 <= span <= 31 or ("days" in supplied and self.days != span):
                 raise ValueError("Inconsistent trip length")
             self.days = span
+        return self
+
+
+class TripFormRequest(CreateTripRequest):
+    """Strict boundary for new submissions. Historical chat facts can be partial."""
+    origin: str = Field(min_length=1, max_length=160)
+    start_date: date
+    budget: float = Field(gt=0, le=1_000_000_000, allow_inf_nan=False)
+    currency: Literal["INR"] = "INR"
+    travelers: int = Field(ge=1, le=9)
+    adults: int = Field(ge=1, le=9)
+    children: int = Field(ge=0, le=8)
+    infants: int = Field(ge=0, le=8)
+    cabin_class: Literal["ECONOMY", "PREMIUM_ECONOMY", "BUSINESS", "FIRST"]
+    max_stops: Literal["ANY", "NON_STOP", "ONE_STOP", "TWO_PLUS_STOPS"]
+    trip_type: Literal["roundtrip", "oneway"]
+    days: int = Field(default=1, ge=1, le=31)
+    rooms: int | None = Field(default=None, gt=0, le=1000)
+
+    @field_validator("start_date", "end_date", mode="before")
+    @classmethod
+    def iso_date(cls, value):
+        if isinstance(value, str) and date.fromisoformat(value).isoformat() != value:
+            raise ValueError("Use YYYY-MM-DD")
+        return value
+
+    @field_validator("start_date")
+    @classmethod
+    def not_past(cls, value):
+        if value < datetime.now(timezone(timedelta(hours=5, minutes=30))).date():
+            raise ValueError("Departure date is in the past")
+        return value
+
+    @field_validator("origin", "destination")
+    @classmethod
+    def airport(cls, value):
+        from app.services.requirements import form_airport
+        if not form_airport(value):
+            raise ValueError("Unsupported or mismatched airport")
+        return value
+
+    @model_validator(mode="after")
+    def journey(self):
+        from app.services.request_normalizer import KNOWN_AIRPORTS
+        from app.services.requirements import form_airport
+        if KNOWN_AIRPORTS[form_airport(self.origin)] == KNOWN_AIRPORTS[form_airport(self.destination)]:
+            raise ValueError("Choose different cities")
+        if self.trip_type == "roundtrip" and (not self.end_date or self.end_date <= self.start_date):
+            raise ValueError("Return must follow departure")
+        if self.infants > self.adults:
+            raise ValueError("At most one infant per adult")
         return self
 
 
@@ -162,7 +213,7 @@ def trip_goal(payload: CreateTripRequest) -> str:
 
 
 @router.post("/trips", response_model=TripResponse)
-async def create_trip(payload: CreateTripRequest, request: Request, session=Depends(visitor)):
+async def create_trip(payload: TripFormRequest, request: Request, session=Depends(visitor)):
     trip_id = "trip-" + uuid4().hex
     goal = trip_goal(payload)
     profiler = LatencyProfiler(trace_id=request.state.request_id)

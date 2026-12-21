@@ -1,3 +1,4 @@
+import airports from "../lib/airports.json"
 import { create } from "zustand";
 import { TripSummary, TripData, ActiveTabType, ProgressEventPayload } from "../types/trip";
 import { PublicError } from "../types/trip";
@@ -14,8 +15,8 @@ export interface TripFormState {
   adults: number;
   children: number;
   infants: number;
-  cabinClass: "ECONOMY" | "PREMIUM_ECONOMY" | "BUSINESS" | "FIRST";
-  maxStops: "ANY" | "NON_STOP" | "ONE_STOP" | "TWO_PLUS_STOPS";
+  cabinClass: "" | "ECONOMY" | "PREMIUM_ECONOMY" | "BUSINESS" | "FIRST";
+  maxStops: "" | "ANY" | "NON_STOP" | "ONE_STOP" | "TWO_PLUS_STOPS";
   budget: number | null;
   rooms: number | null;
   notes: string;
@@ -48,34 +49,68 @@ interface TripStoreState {
 }
 
 const defaults:TripFormState={
-  destination:"",origin:"Delhi (DEL)",days:7,dates:"",startDate:"",endDate:"",
-  travelers:1,adults:1,children:0,infants:0,cabinClass:"ECONOMY",maxStops:"ANY",
-  budget:90000,currency:"INR",tripType:"roundtrip",rooms:null,notes:""
+  destination:"",origin:"",days:1,dates:"",startDate:"",endDate:"",
+  travelers:0,adults:0,children:0,infants:0,cabinClass:"",maxStops:"",
+  budget:null,currency:"INR",tripType:"roundtrip",rooms:null,notes:""
 }
-export function payload(f:TripFormState){
-  const destination=f.destination.trim(),origin=f.origin.trim()
-  if(!destination || destination.length>200) throw new PublicError("Enter a destination of 1–200 characters.")
-  if(!origin || origin.length>160) throw new PublicError("Enter an origin of 1–160 characters.")
-  const travelers=f.adults+f.children+f.infants
-  if(![f.adults,f.children,f.infants].every(n=>Number.isInteger(n)&&n>=0) || f.adults<1 || travelers>9)
-    throw new PublicError("Choose at least one adult and up to nine travelers in total.")
-  if(f.budget!==null && (!Number.isFinite(f.budget)||f.budget<=0||f.budget>1e9))
-    throw new PublicError("Enter a positive budget up to 1,000,000,000 or leave it blank.")
-  if(f.rooms!==null && (!Number.isSafeInteger(f.rooms)||f.rooms<=0)) throw new PublicError("Rooms must be a positive whole number.")
-  if(!Intl.supportedValuesOf("currency").includes(f.currency)) throw new PublicError("Choose a supported currency.")
-  if(!["roundtrip","oneway"].includes(f.tripType)||!["ECONOMY","PREMIUM_ECONOMY","BUSINESS","FIRST"].includes(f.cabinClass)
-      ||!["ANY","NON_STOP","ONE_STOP","TWO_PLUS_STOPS"].includes(f.maxStops)) throw new PublicError("Check your flight preferences.")
-  const end=f.tripType==="roundtrip"?f.endDate:""
-  for(const date of [f.startDate,end].filter(Boolean)){
-    const d=new Date(date)
-    if(!Number.isFinite(+d)||d.toISOString().slice(0,10)!==date || date.startsWith("0000")) throw new PublicError("Choose valid dates.")
+
+const cities = new Map(Object.entries(airports.cities))
+const codes = new Map(Object.entries(airports.airports))
+function airport(value:string){
+  const text=value.trim()
+  if(codes.has(text.toUpperCase()))return text.toUpperCase()
+  const pair=text.match(/^([^()]+?)\s*\(([a-zA-Z]{3})\)$/)
+  if(!pair)return text==="GOA"?undefined:cities.get(text.toLowerCase())
+  const label=pair[1].trim().toLowerCase(), code=pair[2].toUpperCase()
+  return codes.has(code)&&(codes.get(code)?.[0].toLowerCase()===label||cities.get(label)===code)?code:undefined
+}
+
+export function todayIN(){
+  return new Date(Date.now()+330*60_000).toISOString().slice(0,10)
+}
+
+function validDate(value:string){
+  return /^\d{4}-\d\d-\d\d$/.test(value)&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value
+}
+
+export function duration(f:TripFormState){
+  if(f.tripType==="oneway")return f.days
+  if(!validDate(f.startDate)||!validDate(f.endDate))return 0
+  return 1+(Date.parse(f.endDate)-Date.parse(f.startDate))/86400000
+}
+
+export function formErrors(f:TripFormState){
+  const errors:Partial<Record<keyof TripFormState,string>>={}
+  const origin=airport(f.origin), destination=airport(f.destination)
+  if(!origin||f.origin.trim().length>160)errors.origin="Choose a supported origin city or airport."
+  if(!destination||f.destination.trim().length>200)errors.destination="Choose a supported destination city or airport."
+  else if(origin && codes.get(origin)?.join(",")===codes.get(destination)?.join(","))errors.destination="Choose a different destination."
+  if(!validDate(f.startDate)||f.startDate<todayIN())errors.startDate="Choose today or a future departure."
+  if(f.tripType==="roundtrip"){
+    if(!validDate(f.endDate)||f.endDate<=f.startDate)errors.endDate="Choose a return after departure."
+    else if(duration(f)>31)errors.endDate="Choose up to 31 days including both dates."
+  }else if(f.tripType!=="oneway"||f.endDate||!Number.isInteger(f.days)||f.days<1||f.days>31){
+    errors.days="Choose 1 to 31 days and no return for one way."
   }
-  if(end && (!f.startDate || end<f.startDate)) throw new PublicError("Choose a departure date on or before your return.")
-  const days=end?1+(Date.parse(end)-Date.parse(f.startDate))/86400000:f.days
-  if(!Number.isInteger(days)||days<1||days>31) throw new PublicError("Choose 1–31 travel days including both dates.")
-  if(f.notes.length>2000) throw new PublicError("Keep trip notes under 2,001 characters.")
+  if(![f.adults,f.children,f.infants].every(n=>Number.isInteger(n)&&n>=0)||f.adults<1||
+      f.travelers!==f.adults+f.children+f.infants||f.travelers>9)
+    errors.travelers="Select at least one adult and up to nine travellers."
+  else if(f.infants>f.adults)errors.travelers="Choose no more than one infant per adult."
+  if(!["ECONOMY","PREMIUM_ECONOMY","BUSINESS","FIRST"].includes(f.cabinClass))errors.cabinClass="Select a cabin class."
+  if(!["ANY","NON_STOP","ONE_STOP","TWO_PLUS_STOPS"].includes(f.maxStops))errors.maxStops="Select a stops preference."
+  if(f.currency!=="INR"||f.budget===null||!Number.isFinite(f.budget)||f.budget<=0||f.budget>1e9)
+    errors.budget="Enter a positive INR budget up to 1,000,000,000."
+  if(f.rooms!==null&&(!Number.isSafeInteger(f.rooms)||f.rooms<=0||f.rooms>1000))errors.rooms="Enter 1 to 1,000 rooms."
+  if([...f.notes].length>2000)errors.notes="Keep notes under 2,001 characters."
+  return errors
+}
+
+export function payload(f:TripFormState){
+  const error=Object.values(formErrors(f))[0]
+  if(error)throw new PublicError(error)
+  const destination=f.destination.trim(),origin=f.origin.trim(),days=duration(f),travelers=f.travelers,end=f.endDate
   return {destination,origin,days,travelers,adults:f.adults,children:f.children,infants:f.infants,rooms:f.rooms,
-    budget:f.budget,currency:f.currency,trip_type:f.tripType,start_date:f.startDate||null,end_date:end||undefined,
+    budget:f.budget,currency:f.currency,trip_type:f.tripType,start_date:f.startDate,end_date:end||undefined,
     cabin_class:f.cabinClass,max_stops:f.maxStops,custom_notes:f.notes.trim()||null}
 }
 const empty={updateNotice:null,trip:null,savedTripId:null,conversationId:null,progress:null,isLoading:false,activeTab:"overview" as const}

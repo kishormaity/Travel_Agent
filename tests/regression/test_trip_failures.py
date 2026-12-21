@@ -1,4 +1,5 @@
 import httpx
+from trip_form_fixture import trip_form
 import pytest
 from unittest.mock import Mock
 from fastapi.testclient import TestClient
@@ -24,7 +25,7 @@ def graph(monkeypatch, isolated_database):
         token = client.post("/api/v1/session").json()["token"]
         def post():
             return client.post("/api/v1/trips", headers={"Authorization": "Bearer " + token},
-                               json={"destination":"Jaipur", "custom_notes":"PRIVATE_GOAL"})
+                               json=trip_form(custom_notes="PRIVATE_GOAL"))
         yield model, post
 
 

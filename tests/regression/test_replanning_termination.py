@@ -84,6 +84,8 @@ def test_graph_attempts(steps, budget, monkeypatch):
     agent.executor_router.execute = execute
     agent.responder.generate_response = Mock(return_value="done")
     result = agent.run_full("Convert USD", max_replan_attempts=budget)["state"]
+    if steps == "IIII":  # A second identical malformed output terminates repair.
+        steps = "II"
     assert counters == list(range(len(steps)))
     assert calls == [s for s in steps if s in "FS"]
     assert result["replan_count"] == len(steps) - 1

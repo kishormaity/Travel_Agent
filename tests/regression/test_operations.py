@@ -5,6 +5,7 @@ from threading import Barrier, Event
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+from trip_form_fixture import trip_form
 import pytest
 from fastapi.testclient import TestClient
 from app.core import operations as ops
@@ -143,7 +144,7 @@ def test_health_timeout_and_reservation(isolated_database,monkeypatch):
             return dict(final_response="late")
         monkeypatch.setattr(service.coordinator,"run_full",run)
         def post():
-            return client.post("/api/v1/trips",headers=headers,json={"destination":"Paris"})
+            return client.post("/api/v1/trips",headers=headers,json=trip_form("Paris"))
         try:
             response=post()
             assert entered.is_set() and response.status_code==504

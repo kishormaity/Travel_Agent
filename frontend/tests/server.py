@@ -110,6 +110,8 @@ def real_graph():
         return AIMessage(content=json.dumps({"advice":"timing" if updated else "flexibility"}))
 
     def provider(task, **kwargs):
+        if task.tool_name in {"search_flights", "search_hotels"}:
+            return ToolResult(success=True, data=[])
         assert task.tool_name == "search_places"
         time.sleep(0.7)
         return ToolResult(success=True, data=[dict(name="Amber Fort", city="Jaipur", rating=None)])

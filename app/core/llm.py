@@ -50,8 +50,8 @@ def call(client, purpose, prompt):
     for index, (name, model) in enumerate(choices):
         timeout = ops.remaining(45)
         planner = purpose in ("planner","replanner")
-        native = planner and provider == "groq" and name in JSON_MODE
-        strategy = ("json_object" if native else "prompt_json") if planner else "prompt"
+        native = (planner or purpose == "preferences") and provider == "groq" and name in JSON_MODE
+        strategy = ("json_object" if native else "prompt_json") if planner or purpose == "preferences" else "prompt"
         event = dict(logical_id=logical, purpose=purpose, provider=provider, model=name, attempt=index+1,
                      fallback=index>0, strategy=strategy, estimated_input=size, output_limit=limit,
                      input_tokens=None, output_tokens=None, total_tokens=None, outcome="error")

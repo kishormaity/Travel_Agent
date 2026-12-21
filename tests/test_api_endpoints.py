@@ -1,3 +1,4 @@
+from trip_form_fixture import trip_form
 import pytest
 from fastapi.testclient import TestClient
 
@@ -29,8 +30,7 @@ def test_get_trip_default(api_client):
     service.coordinator.run_full = Mock(return_value={"final_response": "Synthetic Kerala itinerary"})
     session = api_client.post("/api/v1/session").json()
     headers = {"Authorization": "Bearer " + session["token"]}
-    created = api_client.post("/api/v1/trips", headers=headers, json={
-        "destination": "Kochi, Munnar, Alleppey, Kerala", "travelers": 3, "budget": 90000.0})
+    created = api_client.post("/api/v1/trips", headers=headers, json=trip_form("Kochi", travelers=3, adults=3))
     assert created.status_code == 200
     res = api_client.get("/api/v1/trips/" + created.json()["trip_id"], headers=headers)
     assert res.status_code == 200
@@ -38,7 +38,7 @@ def test_get_trip_default(api_client):
     assert "trip_id" in data
     assert "structured_data" in data
     assert data["status"] == data["structured_data"]["status"] == "estimated"
-    assert data["destination"] == "Kochi, Munnar, Alleppey, Kerala"
+    assert data["destination"] == "Kochi"
     assert data["travelers"] == 3
     assert data["budget"] == 90000.0
 
@@ -70,8 +70,8 @@ def test_owned_trips_and_conversation(api_client):
             for _ in range(2)]
     path = "/api/v1/trips"
     assert api_client.get(path, headers=a).json() == []
-    first = api_client.post(path, headers=a, json={"destination": "Goa"}).json()
-    second = api_client.post(path, headers=b, json={"destination": "Delhi"}).json()
+    first = api_client.post(path, headers=a, json=trip_form("Goa")).json()
+    second = api_client.post(path, headers=b, json=trip_form("Delhi")).json()
     assert first["conversation_id"] != second["conversation_id"]
     assert len(first["trip_id"]) == 37
     for headers, trip in [(a, first), (b, second)]:

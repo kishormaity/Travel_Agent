@@ -4,6 +4,7 @@ import json
 from threading import Event, get_ident
 from types import SimpleNamespace
 
+from trip_form_fixture import trip_form
 import pytest
 from fastapi.testclient import TestClient
 
@@ -155,7 +156,7 @@ async def test_disconnect_keeps_reservation(connected, monkeypatch):
         assert connected.post(stream, json=payload).status_code == 409
         assert connected.post("/api/v1/chat", json=payload).status_code == 409
         service.capacity = 1
-        assert connected.post("/api/v1/trips", json={"destination": "Goa"}).status_code == 503
+        assert connected.post("/api/v1/trips", json=trip_form("Goa")).status_code == 503
         service.capacity = 2
         assert len(jobs) == 1 and service.active == 1
         for i in range(3):

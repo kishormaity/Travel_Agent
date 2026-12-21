@@ -1,0 +1,232 @@
+{
+  "cities": {
+    "ahmedabad": "AMD",
+    "pune": "PNQ",
+    "lucknow": "LKO",
+    "chandigarh": "IXC",
+    "agra": "AGR",
+    "delhi": "DEL",
+    "new delhi": "DEL",
+    "mumbai": "BOM",
+    "bombay": "BOM",
+    "kolkata": "CCU",
+    "calcutta": "CCU",
+    "bengaluru": "BLR",
+    "bangalore": "BLR",
+    "chennai": "MAA",
+    "madras": "MAA",
+    "hyderabad": "HYD",
+    "goa": "GOI",
+    "jaipur": "JAI",
+    "udaipur": "UDR",
+    "jodhpur": "JDH",
+    "jodhur": "JDH",
+    "kochi": "COK",
+    "cochin": "COK",
+    "varanasi": "VNS",
+    "amritsar": "ATQ",
+    "srinagar": "SXR",
+    "bangkok": "BKK",
+    "phuket": "HKT",
+    "chiang mai": "CNX",
+    "krabi": "KBV",
+    "singapore": "SIN",
+    "dubai": "DXB",
+    "abu dhabi": "AUH",
+    "doha": "DOH",
+    "london": "LHR",
+    "paris": "CDG",
+    "rome": "FCO",
+    "barcelona": "BCN",
+    "amsterdam": "AMS",
+    "frankfurt": "FRA",
+    "tokyo": "NRT",
+    "osaka": "KIX",
+    "kyoto": "KIX",
+    "sydney": "SYD",
+    "melbourne": "MEL",
+    "new york": "JFK"
+  },
+  "airports": {
+    "AMD": [
+      "Ahmedabad",
+      "India"
+    ],
+    "PNQ": [
+      "Pune",
+      "India"
+    ],
+    "LKO": [
+      "Lucknow",
+      "India"
+    ],
+    "IXC": [
+      "Chandigarh",
+      "India"
+    ],
+    "AGR": [
+      "Agra",
+      "India"
+    ],
+    "DEL": [
+      "Delhi",
+      "India"
+    ],
+    "BOM": [
+      "Mumbai",
+      "India"
+    ],
+    "CCU": [
+      "Kolkata",
+      "India"
+    ],
+    "BLR": [
+      "Bengaluru",
+      "India"
+    ],
+    "MAA": [
+      "Chennai",
+      "India"
+    ],
+    "HYD": [
+      "Hyderabad",
+      "India"
+    ],
+    "GOI": [
+      "Goa",
+      "India"
+    ],
+    "GOX": [
+      "Goa",
+      "India"
+    ],
+    "JAI": [
+      "Jaipur",
+      "India"
+    ],
+    "UDR": [
+      "Udaipur",
+      "India"
+    ],
+    "JDH": [
+      "Jodhpur",
+      "India"
+    ],
+    "COK": [
+      "Kochi",
+      "India"
+    ],
+    "KCZ": [
+      "Kochi",
+      "Japan"
+    ],
+    "CBG": [
+      "Cambridge",
+      "United Kingdom"
+    ],
+    "VNS": [
+      "Varanasi",
+      "India"
+    ],
+    "ATQ": [
+      "Amritsar",
+      "India"
+    ],
+    "SXR": [
+      "Srinagar",
+      "India"
+    ],
+    "BKK": [
+      "Bangkok",
+      "Thailand"
+    ],
+    "DMK": [
+      "Bangkok",
+      "Thailand"
+    ],
+    "HKT": [
+      "Phuket",
+      "Thailand"
+    ],
+    "CNX": [
+      "Chiang Mai",
+      "Thailand"
+    ],
+    "KBV": [
+      "Krabi",
+      "Thailand"
+    ],
+    "SIN": [
+      "Singapore",
+      "Singapore"
+    ],
+    "DXB": [
+      "Dubai",
+      "United Arab Emirates"
+    ],
+    "AUH": [
+      "Abu Dhabi",
+      "United Arab Emirates"
+    ],
+    "DOH": [
+      "Doha",
+      "Qatar"
+    ],
+    "LHR": [
+      "London",
+      "United Kingdom"
+    ],
+    "LGW": [
+      "London",
+      "United Kingdom"
+    ],
+    "CDG": [
+      "Paris",
+      "France"
+    ],
+    "FCO": [
+      "Rome",
+      "Italy"
+    ],
+    "BCN": [
+      "Barcelona",
+      "Spain"
+    ],
+    "AMS": [
+      "Amsterdam",
+      "Netherlands"
+    ],
+    "FRA": [
+      "Frankfurt",
+      "Germany"
+    ],
+    "NRT": [
+      "Tokyo",
+      "Japan"
+    ],
+    "HND": [
+      "Tokyo",
+      "Japan"
+    ],
+    "KIX": [
+      "Osaka",
+      "Japan"
+    ],
+    "SYD": [
+      "Sydney",
+      "Australia"
+    ],
+    "MEL": [
+      "Melbourne",
+      "Australia"
+    ],
+    "JFK": [
+      "New York",
+      "United States"
+    ],
+    "EWR": [
+      "New York",
+      "United States"
+    ]
+  }
+}

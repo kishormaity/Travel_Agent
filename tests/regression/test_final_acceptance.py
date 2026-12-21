@@ -4,6 +4,7 @@ import json
 from threading import Event
 import time
 from unittest.mock import Mock
+from trip_form_fixture import trip_form
 import pytest
 
 from app.agents.graph_state import PlannerContext
@@ -139,7 +140,7 @@ def test_admission_delay(client,monkeypatch):
     run = Mock()
     monkeypatch.setattr(service.coordinator,"run_full",run)
     with service.lock:
-        response = client.post("/api/v1/trips",headers=headers,json={"destination":"Paris"})
+        response = client.post("/api/v1/trips",headers=headers,json=trip_form("Paris"))
     assert response.status_code==504
     assert not service.active
     run.assert_not_called()
@@ -187,7 +188,7 @@ def test_suppressed_quota_is_429(client,monkeypatch,limits):
             return dict(final_response="No results")
     monkeypatch.setattr(client.app.state.service.coordinator,"run_full",run)
     headers = {"Authorization":"Bearer "+client.post("/api/v1/session").json()["token"]}
-    response = client.post("/api/v1/trips",headers=headers,json={"destination":"Paris"})
+    response = client.post("/api/v1/trips",headers=headers,json=trip_form("Paris"))
     assert response.status_code==429 and response.json()["code"]=="rate_limit"
 
 
