@@ -1,4 +1,5 @@
 from app.core import operations as ops
+from app.core import flight_verification as verification
 """
 Remote Hosted MCP Client Manager.
 Uses MultiServerMCPClient from langchain-mcp-adapters to connect to remote hosted
@@ -176,6 +177,13 @@ class RemoteMCPClientManager:
                 "timeout": 20.0,
             }
 
+        if verification.MODE:
+            if "fli" in connections:
+                if settings.fli_mcp_url != "http://127.0.0.1:8001/mcp/":
+                    raise ValueError("Bounded verification requires the local Fli child")
+                connections["fli"]["httpx_client_factory"] = verification.local_client
+            if "flight_octotrip" in connections:
+                connections["flight_octotrip"]["httpx_client_factory"] = verification.fallback_client
         logger.info(f"Configuring MultiServerMCPClient with servers: {list(connections.keys())}")
         connections = {n:c for n,c in connections.items() if settings.provider_enabled(n)}
         for conn in connections.values():
@@ -210,6 +218,8 @@ class RemoteMCPClientManager:
                 try:
                     from app.core.provider_limits import limits
                     provider = name.removeprefix("flight_")
+                    if verification.MODE == "fli" and provider == "octotrip":
+                        return name, []
                     # Optional discovery must not stop an active plan for a missing rule.
                     if limits.production and provider not in limits.config:
                         return name, []
@@ -304,23 +314,32 @@ class RemoteMCPClientManager:
         except Exception:
             return {"success": False, "error": "Invalid operation arguments"}
 
+        bounded_fli = verification.MODE and canonical in ("search_flights", "fli_search_flights")
         t0 = time.monotonic()
         try:
             cap = ops.remaining(settings.remote_mcp_timeout)
             from app.core.provider_limits import limits
             provider = "fli" if canonical in ("search_flights","search_dates") else canonical.removeprefix("flight_").split("_")[0]
+            verification.reserve_search(provider, canonical, arguments)
             limits.reserve(provider)
             ops.attempts.charge("travel")
             result = await asyncio.wait_for(tool.ainvoke(arguments),cap)
+            if bounded_fli:
+                from app.agents.flight.normalizer import extract_raw_json
+                verification.record_result(extract_raw_json(result))
             duration_ms = (time.monotonic() - t0) * 1000.0
             logger.info(f"[{agent_name}] Remote MCP tool '{tool_name}' completed in {duration_ms:.2f}ms")
             return {"success": True, "data": result, "execution_duration_ms": duration_ms}
         except ops.QuotaExceeded:
             return {"success":False,"error":"Usage limit reached","code":"rate_limit"}
         except TimeoutError:
+            if bounded_fli:
+                verification.record_attempts("timeout", None)
             ops.record("mcp_timeout")
-            return {"success":False,"error":"Remote operation timed out","retryable":True}
+            return {"success":False,"error":"Remote operation timed out","code":"timeout","retryable":True}
         except Exception as e:
+            if bounded_fli:
+                verification.record_attempts("transport_failure", None)
             if getattr(e,"status_code",None)==429 or getattr(getattr(e,"response",None),"status_code",None)==429:
                 event = ops.quota_event.get()
                 if event is not None:
@@ -352,7 +371,7 @@ class RemoteMCPClientManager:
             return {"success":False,"error":"Usage limit reached","code":"rate_limit"}
         except TimeoutError:
             ops.record("mcp_timeout")
-            return {"success":False,"error":"Remote operation timed out","retryable":True}
+            return {"success":False,"error":"Remote operation timed out","code":"timeout","retryable":True}
         except Exception:
             return {"success":False,"error":"Remote operation failed"}
 

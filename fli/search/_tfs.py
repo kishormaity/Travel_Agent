@@ -231,6 +231,8 @@ def fetch_payload(client: Any, url: str) -> Any | None:
             if attempt:
                 logger.info("Search page carried ds:1 on attempt %d", attempt + 1)
             return payload
+        if getattr(client, "single_fetch", False):
+            return None
         if attempt + 1 < PAGE_FETCH_ATTEMPTS:
             delay = PAGE_RETRY_BACKOFF[min(attempt, len(PAGE_RETRY_BACKOFF) - 1)]
             logger.debug(

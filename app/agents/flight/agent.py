@@ -1,4 +1,6 @@
 from app.core import operations as ops
+from app.core import flight_verification as verification
+from app.core.provider_limits import stop
 import os
 import sys
 import subprocess
@@ -147,6 +149,19 @@ class FlightAgent:
         fli_error: Optional[str] = None
         ot_error: Optional[str] = None
         not_found_advice: Optional[str] = None
+        failure_kind = "provider_failure"
+
+        def failed(kind, provider="fli"):
+            return FlightAgentOutput(
+                success=False, error=kind, summary="Flight search unavailable.",
+                flights=[], data={"provider": provider, "status": kind, "count": 0, "flights": []},
+                execution_time_ms=(time.time() - start_time) * 1000.0,
+            )
+
+        if verification.MODE and verification.throttled.is_set():
+            stop()
+        if verification.MODE and verification.denied.is_set():
+            return failed("access_denied", "none")
 
         # ---------------------------------------------------------------------
         # 1. Primary Flight Provider: Fli (Google Flights MCP)
@@ -193,9 +208,23 @@ class FlightAgent:
                 )
                 logger.info(f"[{self.agent_name}] FLI success={bool(fli_res.get('success'))}")
 
+                if fli_res.get("code") == "rate_limit":
+                    stop()
+                if fli_res.get("code") == "timeout":
+                    failure_kind = "timeout"
                 if fli_res.get("success"):
                     raw_data = fli_res.get("data")
                     parsed = extract_raw_json(raw_data)
+                    if isinstance(parsed, dict):
+                        status = parsed.get("http_status")
+                        if status == 429:
+                            stop()
+                        if status in (401, 403):
+                            return failed("access_denied")
+                        if parsed.get("error_type") == "timeout":
+                            failure_kind = "timeout"
+                        if isinstance(status, int) and 300 <= status < 400:
+                            return failed("redirect_blocked")
                     if isinstance(parsed, dict) and (parsed.get("success") is False or parsed.get("error")):
                         raise ValueError("Provider reported a failed flight search")
                     flights_list = []
@@ -286,8 +315,10 @@ class FlightAgent:
                         status="FAILED",
                         raw_response=fli_res,
                     )
+            except ops.QuotaExceeded:
+                raise
             except Exception as e:
-                fli_error = str(e)
+                fli_error = failure_kind if verification.MODE else str(e)
                 logger.warning(f"[{self.agent_name}] Fli invocation exception: {e}")
                 log_specialist_task_end(
                     task_id=task_id,
@@ -304,6 +335,10 @@ class FlightAgent:
         # ---------------------------------------------------------------------
         if ops.quota_event.get() and ops.quota_event.get().is_set():
             raise ops.QuotaExceeded()
+        if verification.MODE and verification.denied.is_set():
+            return failed("access_denied", "none")
+        if verification.MODE == "fli" and (fli_error or not fli_tool):
+            return failed(failure_kind)
         if not settings.provider_enabled("octotrip"):
             ot_error = "Provider disabled"
         elif not all_normalized_offers and (fli_error or not fli_tool):
@@ -336,7 +371,7 @@ class FlightAgent:
                 arguments=ot_args,
             )
 
-            max_retries = 2
+            max_retries = 0 if verification.MODE else 2
             ot_res: Optional[Dict[str, Any]] = None
 
             for attempt in range(max_retries + 1):
@@ -348,9 +383,15 @@ class FlightAgent:
                         arguments=ot_args,
                     )
                     if ot_res.get("code")=="rate_limit":
-                        break
+                        stop()
+                    if verification.MODE and verification.denied.is_set():
+                        return failed("access_denied", "flight_octotrip")
+                    if verification.MODE and ot_res.get("code") == "timeout":
+                        return failed("timeout", "flight_octotrip")
                     if ot_res.get("success") and ot_res.get("data") is not None:
                         break
+                except ops.QuotaExceeded:
+                    raise
                 except Exception as e:
                     logger.warning(f"[{self.agent_name}] OctoTrip attempt {attempt + 1} failed: {e}")
                 if attempt < max_retries:
@@ -360,6 +401,10 @@ class FlightAgent:
                 if ot_res and ot_res.get("success") and ot_res.get("data") is not None:
                     raw_data = ot_res.get("data")
                     parsed = extract_raw_json(raw_data)
+                    if isinstance(parsed, dict) and parsed.get("http_status") == 429:
+                        stop()
+                    if isinstance(parsed, dict) and parsed.get("http_status") in (401, 403):
+                        return failed("access_denied", "flight_octotrip")
                     if isinstance(parsed, dict) and (parsed.get("success") is False or parsed.get("error")):
                         raise ValueError("Provider reported a failed flight search")
                     ot_results = []
@@ -399,6 +444,8 @@ class FlightAgent:
                             raw_response={"count": len(all_normalized_offers)},
                         )
                     else:
+                        chosen_provider = "flight_octotrip"
+                        provider_display_name = "OctoTrip"
                         not_found_advice = f"No commercial flights available in this search between {origin} and {destination} on {dep_date}."
                 else:
                     ot_error = (ot_res.get("error") if ot_res else None) or "No data returned from OctoTrip MCP"
@@ -411,6 +458,8 @@ class FlightAgent:
                         status="FAILED",
                         raw_response=ot_res,
                     )
+            except ops.QuotaExceeded:
+                raise
             except Exception as e:
                 ot_error = str(e)
                 logger.error(f"[{self.agent_name}] OctoTrip processing exception: {e}")
@@ -429,6 +478,8 @@ class FlightAgent:
         # ---------------------------------------------------------------------
         if not all_normalized_offers:
             if (fli_error or not fli_tool) and ot_error:
+                if verification.MODE:
+                    return failed(failure_kind, "none")
                 combined_err = f"All flight providers failed. Fli: {fli_error}; OctoTrip: {ot_error}"
                 logger.error("Flight sources unavailable")
                 return FlightAgentOutput(
@@ -457,8 +508,8 @@ class FlightAgent:
                     "departure_date": dep_date,
                     "cabin_class": mapped_cabin,
                     "max_stops": mapped_stops,
-                    "provider": "fli" if fli_tool else "none",
-                    "provider_display_name": "Fli (Google Flights)" if fli_tool else "None",
+                    "provider": chosen_provider if chosen_provider != "none" else "fli",
+                    "provider_display_name": provider_display_name if chosen_provider != "none" else "Fli (Google Flights)",
                 },
                 execution_time_ms=(time.time() - start_time) * 1000.0,
             )

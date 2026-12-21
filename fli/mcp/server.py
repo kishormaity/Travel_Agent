@@ -7,6 +7,7 @@ travel dates.
 
 import json
 import os
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Annotated, Any
 
@@ -701,12 +702,37 @@ def _search_error_message(exc: Exception, prefix: str = "Search failed") -> str:
 
 def _execute_flight_search(params: FlightSearchParams) -> dict[str, Any]:
     """Execute a flight search and return formatted results."""
+    if not os.getenv("WAYFARER_FLIGHT_VERIFICATION"):
+        return _flight_results(params)
+
+    from fastmcp.server.dependencies import get_http_headers
+    from fli.search.client import SingleFetch, get_client
+
+    try:
+        deadline = float(get_http_headers().get("x-wayfarer-deadline", "0"))
+    except ValueError:
+        deadline = 0
+    fetch = SingleFetch(get_client(), min(deadline, time.monotonic() + 8))
+    if params.return_date:
+        result = {"success": False, "error_type": "validation_error", "flights": []}
+    else:
+        result = _flight_results(params, fetch)
+    if not result["success"]:
+        result["error"] = "Flight search failed"
+        result["retryable"] = False
+    result["upstream_attempts"] = fetch.attempts
+    return result
+
+
+def _flight_results(params: FlightSearchParams, fetch=None) -> dict[str, Any]:
     try:
         filters, trip_type, origins, destinations = _build_flight_filters(params)
 
         # Perform search
         currency = parse_currency(params.currency)
         search_client = SearchFlights()
+        if fetch is not None:
+            search_client.client = fetch
         flights = search_client.search(
             filters,
             top_n=params.top_n,
