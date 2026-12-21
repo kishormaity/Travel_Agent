@@ -2,10 +2,21 @@
 import re
 from datetime import date, timedelta
 
+FLIGHT_ONLY = re.compile(r"\b(?:flights?[\s-]+only|(?:only|just)\s+flights?)\b", re.I)
+
+
+def flight_scope_note(message):
+    """Only skip inference for a form whose entire note is a scope directive."""
+    _, marker, note = message.partition("\n- Special Notes: ")
+    return bool(marker and FLIGHT_ONLY.fullmatch(note.strip().rstrip(".!")))
+
 
 def scope(message):
     text = message.lower()
-    if re.search(r"\b(?:flights? only|only flights?|just flights?)\b",text):
+    # The form's non-stop filter describes the flight leg, not the entire trip.
+    if text.startswith("trip planning request from form input:"):
+        text = text.replace("\n- flight stops: non-stop direct flights only\n", "\n", 1)
+    if FLIGHT_ONLY.search(text):
         return "search_flights"
     if re.search(r"\b(?:hotels? only|only hotels?|just hotels?)\b",text):
         return "search_hotels"

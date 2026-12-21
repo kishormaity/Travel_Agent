@@ -1,5 +1,6 @@
 """Provider limits per process and per orchestration. All charges precede dispatch."""
 import json
+import logging
 import os
 import time
 from collections import deque
@@ -11,16 +12,21 @@ from app.core import operations as ops
 usage = ContextVar("provider_usage", default=None)
 
 
-def stop():
+def stop(reason="shared_stop", provider=None):
     event = ops.quota_event.get()
     if event is not None:
         event.set()
+    if identity := ops.diagnostic_id():
+        label = provider if provider in {"groq", "fli", "octotrip", "geoapify", "apify",
+                                         "openmeteo", "weatherapi", "currency", "hasdata"} else "other"
+        logging.getLogger("wayfarer.diagnostics").warning(
+            "request_id=%s stage=quota provider=%s reason=%s", identity, label, reason)
     raise ops.QuotaExceeded("Provider allowance exhausted")
 
 
 def check_response(response):
     if response.status_code == 429 and usage.get() is not None:
-        stop()
+        stop("upstream_429")
 
 
 class Limits:
@@ -41,27 +47,38 @@ class Limits:
     def reserve(self, provider, units=1):
         ops.remaining()
         if type(units) is not int or units<=0:
-            stop()
+            stop("invalid_units", provider)
         counters = usage.get()
         event = ops.quota_event.get()
         if event and event.is_set():
-            stop()
+            stop("shared_stop", provider)
         rule = self.config.get(provider)
         if rule is None and (self.production or (counters is not None and provider in {"hasdata","apify"})):
-            stop()
+            stop("missing_rule", provider)
         if not rule:
             rule = {"rpm":300,"cost":1,"credits":1000000}
         with self.lock:
+            # A parallel task can exhaust the plan while this caller waits.
+            if event and event.is_set():
+                stop("shared_stop", provider)
             now = time.monotonic()
             window = self.calls.setdefault(provider,deque())
             while window and window[0]<=now-60:
                 window.popleft()
             cost = max(rule["cost"],10 if provider=="hasdata" else 1)*units
             total = self.spent.get(provider,0)+cost
-            if (len(window)>=min(rule["rpm"],10 if provider=="groq" and (self.production or counters is not None) else 1000000) or total>rule["credits"]
-                    or (provider=="geoapify" and len(window)>=5 and window[-5]>now-1)
-                    or (counters is not None and counters["calls"]>=self.maximum)):
-                stop()
+            rpm = min(rule["rpm"], 10) if provider=="groq" and (self.production or counters is not None) else rule["rpm"]
+            denied = []
+            if len(window) >= rpm:
+                denied.append("rpm")
+            if total > rule["credits"]:
+                denied.append("credits")
+            if provider=="geoapify" and len(window)>=5 and window[-5]>now-1:
+                denied.append("burst")
+            if counters is not None and counters["calls"]>=self.maximum:
+                denied.append("plan")
+            if denied:
+                stop("+".join(denied), provider)
             window.append(now)
             self.spent[provider] = total
             if counters is not None:

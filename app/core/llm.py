@@ -56,6 +56,8 @@ def call(client, purpose, prompt):
                      fallback=index>0, strategy=strategy, estimated_input=size, output_limit=limit,
                      input_tokens=None, output_tokens=None, total_tokens=None, outcome="error")
         from app.core.provider_limits import limits, stop, usage as plan_usage
+        if (flag := ops.quota_event.get()) is not None and flag.is_set():
+            stop("shared_stop", provider)
         try:
             limits.reserve(provider or "model")
             ops.attempts.charge("model")
@@ -91,7 +93,7 @@ def call(client, purpose, prompt):
             in_plan = plan_usage.get() is not None
             if in_plan and code == 429:
                 ops.diagnose(purpose, error)
-                stop()
+                stop("upstream_429", provider)
             if index+1 == len(choices) or not transient(error):
                 if managed and in_plan:
                     status = None

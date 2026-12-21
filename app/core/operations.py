@@ -51,10 +51,16 @@ async def await_job(job):
         raise Rejected(504) from None
 
 
+def diagnostic_id():
+    identity = request.get()
+    if isinstance(identity, str) and re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", identity):
+        return identity
+
+
 def diagnose(stage: str, error: Exception):
     """Log only internal labels and code locations, never exception text or locals."""
-    identity = request.get()
-    if not isinstance(identity, str) or not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", identity):
+    identity = diagnostic_id()
+    if not identity:
         return
     source = "unknown"
     tb = error.__traceback__
@@ -115,6 +121,9 @@ class AttemptWindows:
                 if event:
                     event.set()
                 record("quota_"+category)
+                if identity := diagnostic_id():
+                    logging.getLogger("wayfarer.diagnostics").warning(
+                        "request_id=%s stage=quota reason=global_%s_rpm", identity, category)
                 raise QuotaExceeded()
             window.append(now)
 

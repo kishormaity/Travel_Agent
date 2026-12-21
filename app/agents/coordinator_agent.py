@@ -58,11 +58,18 @@ def route_after_validator(state: TravelAgentState):
 
 def route_after_scheduler(state: TravelAgentState):
     """Routing edge evaluating execution outcomes from Scheduler node."""
+    if (flag := ops.quota_event.get()) is not None and flag.is_set():
+        # A failed tool can report a normal task failure after setting the shared stop.
+        # No further scheduling or model repair can restore its allowance.
+        raise ops.QuotaExceeded()
     scheduler_result = state.get("scheduler_result")
     replan_count = state.get("replan_count", 0)
     max_replan_attempts = state.get("max_replan_attempts", 3)
     policy = state.get("execution_policy") or "best_effort"
     tasks = state["execution_plan"].tasks
+    # A denied flight search is terminal. Replanning cannot grant access.
+    if any(t.tool_name == "search_flights" and t.error == "access_denied" for t in tasks.values()):
+        return "responder"
     
     # 1. Check if all tasks are completed
     if len(scheduler_result.completed_tasks) == len(tasks):
@@ -260,6 +267,18 @@ class CoordinatorAgent:
                     memory.trim()
                 finally:
                     self._running.remove(thread_id)
+            if identity := ops.diagnostic_id():
+                import logging
+                from collections import Counter
+                counts = Counter(a["purpose"] for a in trace["attempts"])
+                stopped = ops.quota_event.get()
+                logging.getLogger("wayfarer.diagnostics").log(
+                    logging.WARNING if stopped and stopped.is_set() else logging.INFO,
+                    "request_id=%s stage=model_usage memory=%d preferences=%d planner=%d "
+                    "reasoning=%d replanner=%d recommendation=%d fallbacks=%d truncated=%s",
+                    identity, counts["memory"], counts["preferences"], counts["planner"],
+                    counts["reasoning"], counts["replanner"], counts["recommendation"],
+                    sum(a["fallback"] for a in trace["attempts"]), trace["truncated"])
         trace["logical_calls"] = len({a["logical_id"] for a in trace["attempts"]})
         trace["provider_attempts"] = sum(a["provider"] is not None for a in trace["attempts"])
         return {
