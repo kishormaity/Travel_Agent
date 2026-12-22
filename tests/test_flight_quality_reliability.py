@@ -221,7 +221,7 @@ def test_ranking_correctness():
         arrival_time="18:00",
         total_duration_minutes=600,
         total_stops=2,
-        currency="INR", price=20000.0,
+        price=20000.0,
     )
     offer2 = NormalizedFlightOffer(
         provider="octotrip",
@@ -233,7 +233,7 @@ def test_ranking_correctness():
         arrival_time="13:00",
         total_duration_minutes=180,
         total_stops=0,
-        currency="INR", price=50000.0,
+        price=50000.0,
     )
     offer3 = NormalizedFlightOffer(
         provider="octotrip",
@@ -245,7 +245,7 @@ def test_ranking_correctness():
         arrival_time="13:30",
         total_duration_minutes=270,
         total_stops=0,
-        currency="INR", price=25000.0,
+        price=25000.0,
     )
 
     ranked = rank_flight_offers([offer1, offer2, offer3])

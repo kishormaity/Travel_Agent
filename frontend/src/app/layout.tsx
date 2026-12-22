@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Wayfarer | AI Travel Agent & Itinerary Planner",
   description:
-    "Plan your journey with flight options, stays and daily suggestions.",
+    "Production-quality AI Travel Agent platform orchestrating verified flights, HasData live hotel rates, routes, and day-wise itineraries.",
 };
 
 export default function RootLayout({

@@ -50,8 +50,6 @@ def get_current_weather(
         return ToolResult(success=False, error="City name cannot be empty.", data={})
 
     norm_city = normalize_weather_city(city)
-    if ',' in city:
-        norm_city += ',' + city.split(',', 1)[1]
     try:
         data = _weather_service.get_weather_forecast(
             city=norm_city,
@@ -59,15 +57,10 @@ def get_current_weather(
             end_date=end_date,
             days=days,
         )
-        if "," in city:
-            data = dict(data, destination_city=city)
-        missing = any(r.get("data_type") == "unavailable" for r in data.get("daily_forecast", []))
-        return ToolResult(success=True, data=data, metadata={"status": "PARTIAL" if missing else "FOUND"})
+        return ToolResult(success=True, data=data)
     except Exception as e:
         logger.warning(f"[WeatherTool] Error fetching weather for '{city}' (normalized: '{norm_city}'): {e}")
-        from app.agents.retry_policy import RetryPolicy
-        return ToolResult(success=False, error=str(e), data={},
-                          metadata={"retryable": RetryPolicy().is_retryable(e)})
+        return ToolResult(success=False, error=str(e), data={})
 
 
 class WeatherTool:

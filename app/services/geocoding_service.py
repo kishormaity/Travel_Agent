@@ -1,5 +1,4 @@
-from app.core.provider_limits import check_response
-from app.core import operations as ops
+import re
 import httpx
 from typing import Dict, Optional
 from loguru import logger
@@ -191,6 +190,22 @@ CANONICAL_LOCATIONS: Dict[str, dict] = {
     },
 }
 
+INTERNATIONAL_COUNTRY_PATTERNS = [
+    r"\b(japan|jp)\b",
+    r"\b(uk|united kingdom|britain|england|scotland|wales)\b",
+    r"\b(usa?|united states|america)\b",
+    r"\b(france|fr)\b",
+    r"\b(italy|it)\b",
+    r"\b(germany|de)\b",
+    r"\b(thailand|th)\b",
+    r"\b(singapore|sg)\b",
+    r"\b(uae|united arab emirates|dubai)\b",
+    r"\b(australia|au)\b",
+    r"\b(spain|es)\b",
+    r"\b(canada|ca)\b",
+]
+
+
 class GeocodingService:
     """
     Handles robust communication with the Geoapify Geocoding API,
@@ -198,20 +213,7 @@ class GeocodingService:
     """
 
     BASE_URL = "https://api.geoapify.com/v1/geocode/search"
-    from threading import Lock
-    _cache_lock = Lock()
-    _cache = {}
-    capacity = 256
-    ttl = 3600
-
-    def remember(self,key,row):
-        import time
-        with self._cache_lock:
-            if key not in self._cache and len(self._cache)>=self.capacity:
-                del self._cache[next(iter(self._cache))]
-            self._cache[key]=(time.monotonic()+self.ttl,row.copy())
-        return row.copy()
-
+    _cache: Dict[str, dict] = {}
 
     def __init__(self):
         self.api_key = GEOAPIFY_API_KEY
@@ -229,44 +231,58 @@ class GeocodingService:
             raise ValueError("City cannot be empty.")
 
         clean_query = city.strip()
-        import time
-        cache_key = (self.BASE_URL,clean_query.casefold(),(country_context or "").casefold())
-        with self._cache_lock:
-            entry = self._cache.get(cache_key)
-            if entry and entry[0]>time.monotonic():
-                ops.record("geo_hit")
-                return entry[1].copy()
-            self._cache.pop(cache_key,None)
-        ops.record("geo_miss")
+        cache_key = f"{clean_query.lower()}:{country_context.lower() if country_context else ''}"
 
-        from babel import Locale
-        territories = Locale.parse("en").territories
-        codes = {v.casefold(): k.lower() for k, v in territories.items() if len(k) == 2}
-        codes.update({"uk": "gb", "usa": "us", **{k.lower(): k.lower() for k in territories if len(k) == 2}})
-        parts = [p.strip().casefold() for p in clean_query.split(",")]
-        name = parts[0]
-        if not name or not any(c.isalpha() for c in name):
-            raise ValueError("Invalid location")
-        context = codes.get((country_context or "").casefold())
-        explicit = codes.get(parts[-1]) if len(parts) > 1 else None
-        if context and explicit and context != explicit:
-            raise ValueError("Conflicting country information")
-        country = explicit or context
-        regions = parts[1:-1] if explicit else parts[1:]
-        loc = CANONICAL_LOCATIONS.get(name)
-        if loc and country in (None, "in") and all(r == loc["state"].casefold() for r in regions):
-            return self.remember(cache_key,loc)
+        if cache_key in self._cache:
+            return self._cache[cache_key].copy()
 
-        params = {"text": clean_query, "limit": 5, "apiKey": self.api_key}
-        if country:
-            params["filter"] = f"countrycode:{country}"
+        # 1. Check for explicit international destination (e.g. 'Kochi, Japan', 'London, UK')
+        is_explicit_intl = False
+        for pat in INTERNATIONAL_COUNTRY_PATTERNS:
+            if re.search(pat, clean_query, re.IGNORECASE):
+                is_explicit_intl = True
+                break
+
+        # 2. Check canonical registry for exact city matches when not explicit international
+        normalized_key = re.sub(r",\s*(india|kerala|rajasthan|delhi|karnataka|maharashtra|goa)\b", "", clean_query, flags=re.I).strip().lower()
+        if not is_explicit_intl and normalized_key in CANONICAL_LOCATIONS:
+            loc = CANONICAL_LOCATIONS[normalized_key].copy()
+            self._cache[cache_key] = loc
+            logger.info(f"Resolved canonical destination '{city}' -> {loc['formatted_address']} [{loc['latitude']}, {loc['longitude']}]")
+            return loc
+
+        # 3. Formulate query parameters with country restriction where applicable
+        params = {
+            "text": clean_query,
+            "limit": 5,
+            "apiKey": self.api_key,
+        }
+
+        # Apply India countrycode filter if not explicit international
+        if not is_explicit_intl:
+            # If user specified country context as India or query is domestic
+            if country_context and country_context.lower() in {"in", "india"}:
+                params["filter"] = "countrycode:in"
+            elif re.search(r"\b(india|kerala|rajasthan|delhi|karnataka|maharashtra|goa|gujarat|tamil nadu)\b", clean_query, re.I):
+                params["filter"] = "countrycode:in"
+            elif not country_context:
+                # Default domestic assumption for unadorned Indian city queries
+                params["filter"] = "countrycode:in"
 
         try:
-            with httpx.Client(timeout=ops.remaining(10.0)) as client:
-                ops.travel_attempt("geoapify")
+            with httpx.Client(timeout=10.0) as client:
                 response = client.get(self.BASE_URL, params=params)
 
-                check_response(response, "geoapify")
+                if response.status_code != 200:
+                    try:
+                        err_body = response.json()
+                        err_msg = err_body.get("message")
+                        if err_msg:
+                            raise Exception(f"Geoapify API error message: {err_msg}")
+                    except Exception as e:
+                        if "Geoapify API error message" in str(e):
+                            raise e
+
                 response.raise_for_status()
                 data = response.json()
 
@@ -274,23 +290,36 @@ class GeocodingService:
             validated = GeocodingResponseModel.model_validate(data)
             features = validated.features
 
-            matches = {}
-            for feature in features:
-                p = feature.properties
-                code = (p.country_code or "").lower()
-                if not p.country or not code or (country and code != country):
-                    continue
-                if codes.get(p.country.casefold(), code) != code:
-                    continue
-                if not (-90 <= p.lat <= 90 and -180 <= p.lon <= 180):
-                    continue
-                state = (p.state or "").casefold()
-                if name not in ((p.city or "").casefold(), state) or any(r != state for r in regions):
-                    continue
-                matches[code, state, p.place_id or (p.lat, p.lon)] = p
-            if len(matches) != 1:
-                raise ValueError(f"Unknown or ambiguous location '{city}'. Specify city, state and country.")
-            properties = next(iter(matches.values()))
+            # Fallback retry without filter if international or no results
+            if not features and "filter" in params:
+                del params["filter"]
+                with httpx.Client(timeout=10.0) as client:
+                    res2 = client.get(self.BASE_URL, params=params)
+                    if res2.status_code == 200:
+                        validated2 = GeocodingResponseModel.model_validate(res2.json())
+                        features = validated2.features
+
+            if not features:
+                raise ValueError(f"No location found for '{city}'.")
+
+            # Find best feature matching country expectation
+            selected_feature = features[0]
+            if not is_explicit_intl:
+                for feat in features:
+                    if feat.properties.country_code == "in":
+                        selected_feature = feat
+                        break
+
+            properties = selected_feature.properties
+
+            # Safety validation: if user asked for Kerala/India, ensure not in Japan/US
+            if not is_explicit_intl and properties.country_code != "in":
+                # Check if canonical known city was requested
+                if normalized_key in CANONICAL_LOCATIONS:
+                    loc = CANONICAL_LOCATIONS[normalized_key].copy()
+                    self._cache[cache_key] = loc
+                    return loc
+                logger.warning(f"Geocoding resolved '{city}' to foreign country '{properties.country}' ({properties.country_code}).")
 
             result = {
                 "place_id": properties.place_id,
@@ -305,13 +334,13 @@ class GeocodingService:
                 "timezone": properties.timezone.name if properties.timezone else None,
             }
 
-            self.remember(cache_key,result)
+            self._cache[cache_key] = result
             logger.info(f"Successfully geocoded '{city}' -> {result['formatted_address']} ({result['country']}).")
             return result
 
         except httpx.HTTPStatusError as error:
-            logger.error("Geocoding failed")
-            raise Exception(f"Unable to geocode '{city}' (HTTP {error.response.status_code}).") from error
+            logger.error(f"Geoapify Geocoding API Error: {error.response.text}")
+            raise Exception(f"Unable to geocode '{city}'.") from error
 
         except httpx.RequestError as error:
             logger.error(error)

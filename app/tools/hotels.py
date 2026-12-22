@@ -1,4 +1,3 @@
-from app.schemas.pricing import Occupancy, stay_length
 from typing import Optional
 from loguru import logger
 from langchain_core.tools import tool
@@ -27,21 +26,11 @@ def search_hotels(
     if not city or not str(city).strip():
         return ToolResult(success=False, error="City name cannot be empty.", data=[])
 
-    try:
-        Occupancy(adults=adults, requested_rooms=rooms)
-        stay_length(check_in_date, check_out_date)
-        location = _places_service.geocoding_service.get_coordinates(city)
-    except ValueError as exc:
-        return ToolResult(success=False, error=str(exc), data=[])
-    parts = [piece.strip() for piece in city.split(",")]
-    if len(parts) > 1 and parts[-1].casefold() in {location["country"].casefold(), location["country_code"], "uk", "usa"}:
-        parts.pop()
-    query_city = ", ".join([*parts, location["country"]])
-
     # 1. Primary: Attempt HasData Google Hotels search if API key and dates are provided
-    if settings.provider_enabled("hasdata") and settings.hasdata_api_key and check_in_date and check_out_date:
+    if settings.hasdata_api_key and check_in_date and check_out_date:
         from app.agents.accommodation.normalizer import normalize_hasdata_hotel_results
         try:
+            query_city = f"{city}, India" if "india" not in city.lower() else city
             logger.info(f"Querying HasData Google Hotels (primary) for '{query_city}'...")
             mcp_res = remote_mcp_manager.execute_tool(
                 agent_name="accommodation_agent",
@@ -58,7 +47,6 @@ def search_hotels(
                 normalized = normalize_hasdata_hotel_results(
                     raw_response=mcp_res["data"],
                     city=city,
-                    country=location["country"],
                     check_in_date=check_in_date,
                     check_out_date=check_out_date,
                     adults=adults,
@@ -79,17 +67,14 @@ def search_hotels(
     geo_limit = limit if limit is not None else 50
     logger.info(f"Using Geoapify Places for hotel discovery in '{city}' (fallback/default, limit={geo_limit}).")
     data = _places_service.search_places(
-        city=parts[0],
+        city=city,
         category="hotel",
-        location=location,
         limit=geo_limit,
         check_in_date=check_in_date,
         check_out_date=check_out_date,
         adults=adults,
         rooms=rooms,
     )
-    if "," in city:
-        data = [dict(row,city=city,destination_city=city) for row in data]
     return ToolResult(success=True, data=data)
 
 

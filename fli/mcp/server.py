@@ -7,7 +7,6 @@ travel dates.
 
 import json
 import os
-import time
 from datetime import datetime, timedelta, timezone
 from typing import Annotated, Any
 
@@ -521,7 +520,7 @@ def _serialize_flight_result(
     if not isinstance(flight, tuple):
         out = {
             "price": flight.price,
-            "currency": flight.currency,
+            "currency": flight.currency or CONFIG.default_currency,
             "legs": [_serialize_flight_leg(leg) for leg in flight.legs],
         }
         out.update(_flight_extras(flight))
@@ -536,7 +535,7 @@ def _serialize_flight_result(
         outbound, return_flight = segments
         out = {
             "price": outbound.price,
-            "currency": outbound.currency,
+            "currency": outbound.currency or CONFIG.default_currency,
             "legs": [
                 *[_serialize_flight_leg(leg) for leg in outbound.legs],
                 *[_serialize_flight_leg(leg) for leg in return_flight.legs],
@@ -555,7 +554,7 @@ def _serialize_flight_result(
     price_segment = segments[-1] if len(segments) > 2 else segments[0]
     out = {
         "price": price_segment.price,
-        "currency": price_segment.currency,
+        "currency": price_segment.currency or CONFIG.default_currency,
         "legs": [_serialize_flight_leg(leg) for segment in segments for leg in segment.legs],
     }
     out.update(_flight_extras(price_segment))
@@ -586,7 +585,7 @@ def _serialize_date_result(
     out: dict[str, Any] = {
         "date": departure,
         "price": date_result.price,
-        "currency": date_result.currency,
+        "currency": date_result.currency or CONFIG.default_currency,
         "return_date": return_date,
     }
     if departure:
@@ -702,37 +701,12 @@ def _search_error_message(exc: Exception, prefix: str = "Search failed") -> str:
 
 def _execute_flight_search(params: FlightSearchParams) -> dict[str, Any]:
     """Execute a flight search and return formatted results."""
-    if not os.getenv("WAYFARER_FLIGHT_VERIFICATION"):
-        return _flight_results(params)
-
-    from fastmcp.server.dependencies import get_http_headers
-    from fli.search.client import SingleFetch, get_client
-
-    try:
-        deadline = float(get_http_headers().get("x-wayfarer-deadline", "0"))
-    except ValueError:
-        deadline = 0
-    fetch = SingleFetch(get_client(), min(deadline, time.monotonic() + 8))
-    if params.return_date:
-        result = {"success": False, "error_type": "validation_error", "flights": []}
-    else:
-        result = _flight_results(params, fetch)
-    if not result["success"]:
-        result["error"] = "Flight search failed"
-        result["retryable"] = False
-    result["upstream_attempts"] = fetch.attempts
-    return result
-
-
-def _flight_results(params: FlightSearchParams, fetch=None) -> dict[str, Any]:
     try:
         filters, trip_type, origins, destinations = _build_flight_filters(params)
 
         # Perform search
         currency = parse_currency(params.currency)
         search_client = SearchFlights()
-        if fetch is not None:
-            search_client.client = fetch
         flights = search_client.search(
             filters,
             top_n=params.top_n,

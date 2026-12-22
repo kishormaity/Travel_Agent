@@ -33,12 +33,3 @@ Thumbs.db
 # Databases
 *.db
 *.sqlite3
-
-# Release evidence and private runtime material
-wayfarer_phase_*_codex_review.zip
-wayfarer_phase_*_delta.patch
-*.pem
-*.key
-*.p12
-*.dump
-*.backup

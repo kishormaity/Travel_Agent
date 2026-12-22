@@ -46,7 +46,7 @@ def test_weather_tool_mocked_success():
         "temperature_c": 27.0,
         "condition": "Partly cloudy",
     }
-    with patch("app.tools.weather._weather_service.get_weather_forecast", return_value=mock_weather_data):
+    with patch("app.tools.weather._weather_service.get_current_weather", return_value=mock_weather_data):
         result = get_current_weather.invoke({"city": "Bengaluru"})
         assert isinstance(result, ToolResult)
         assert result.success is True
@@ -112,7 +112,7 @@ def test_tool_executor_unknown_tool_raises():
 def test_tool_executor_successful_execution():
     executor = ToolExecutor()
     mock_weather = {"city": "Paris", "temperature_c": 21.0}
-    with patch("app.tools.weather._weather_service.get_weather_forecast", return_value=mock_weather):
+    with patch("app.tools.weather._weather_service.get_current_weather", return_value=mock_weather):
         result = executor.execute("get_current_weather", {"city": "Paris"})
         assert isinstance(result, ToolResult)
         assert result.success is True

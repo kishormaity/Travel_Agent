@@ -1,6 +1,4 @@
 import sys
-import threading
-from app.core import operations as ops
 import os
 import subprocess
 import time
@@ -8,15 +6,17 @@ import requests
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from loguru import logger
 
-import asyncio
-import logging
-from fastapi.exceptions import RequestValidationError
-from starlette.exceptions import HTTPException
-from app.agents import CoordinatorAgent
-from app.services.orchestration import Orchestrator
-from app.api.security import Boundary, allowed_origins, error_response, router as session_router
+# Ensure loguru prints to sys.stdout with color and instant flushing in terminal
+logger.remove()
+logger.add(
+    sys.stdout,
+    level="INFO",
+    colorize=True,
+    format="<green>{time:YYYY-MM-DD HH:mm:ss.SSS}</green> | <level>{level: <8}</level> | <cyan>{name}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> - <level>{message}</level>",
+)
 
 from app.api.v1.router import api_v1_router
 from app.api.v1.endpoints.health import router as health_router
@@ -24,111 +24,73 @@ from app.api.v1.endpoints.health import router as health_router
 _fli_proc: subprocess.Popen | None = None
 
 
-_startup_lock = threading.Lock()
-
-
 def _ensure_fli_running():
-    from app.core.config import settings
-    if not settings.provider_enabled("fli"):
-        return False
-    with _startup_lock:
-        if _fli_proc and _fli_proc.poll() is None:
-            return False
-        return _start_child()
-
-
-def _start_child():
     global _fli_proc
     health_url = os.getenv("FLI_HEALTH_URL", "http://127.0.0.1:8001/health")
     try:
         r = requests.get(health_url, timeout=1)
         if r.status_code == 200:
             logger.info("Fli Google Flights MCP server is already running on port 8001.")
-            return True
+            return
     except Exception:
         pass
 
     logger.info("Starting local Fli Google Flights MCP server on port 8001...")
     try:
         base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        from app.core.child_env import fli_environment
-        env = fli_environment(base_dir)
+        env = dict(os.environ)
+        env["PYTHONPATH"] = f"{base_dir}{os.pathsep}{env.get('PYTHONPATH', '')}"
         _fli_proc = subprocess.Popen(
             [sys.executable, "-m", "app.mcp.servers.fli_server"],
             cwd=base_dir,
             env=env,
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
-        end = time.monotonic()+8
-        while time.monotonic()<end:
-            if _fli_proc.poll() is not None:
-                _fli_proc = None
-                return False
+        for _ in range(30):
             try:
                 r = requests.get(health_url, timeout=1)
                 if r.status_code == 200:
                     logger.info("Fli MCP server started successfully on http://127.0.0.1:8001/mcp/")
-                    return True
+                    break
             except Exception:
-                pass
-            time.sleep(0.2)
+                time.sleep(0.3)
     except Exception as e:
-        logger.warning("Optional Fli unavailable")
-    return False
+        logger.warning(f"Could not auto-start Fli MCP server: {e}")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    from app.mcp.remote import remote_mcp_manager
+    logger.info("Initializing Wayfarer AI Travel Agent...")
+    # Ensure Fli MCP server is online before remote manager initialization
+    _ensure_fli_running()
 
-    # Legacy tool diagnostics include arguments and provider content. Only emit
-    # allowlisted operational metadata in the HTTP process.
-    logger.remove()
-    logger.add(sys.stdout, format="{time} | {level} | {name}.{function}:{line}",
-               level="WARNING", diagnose=False, backtrace=False,
-               filter=lambda record: record["exception"] is None)
-    for name in ("uvicorn.access", "httpx", "httpcore", "mcp", "openai", "groq"):
-        logging.getLogger(name).setLevel(logging.CRITICAL)
-    service = await asyncio.to_thread(app.state.service_factory)
-
-    async def sweep():
-        from app.database.engine import Unavailable
-        while True:
-            await asyncio.sleep(60)
-            try:
-                await asyncio.to_thread(service.sweep)
-            except Unavailable:
-                logger.warning("Retention delayed")
-
-    retention = asyncio.create_task(sweep())
-    app.state.service = service
-    app.state.probe = None
+    # Initialize remote hosted MCP client and discover tools at startup
     try:
-        app.state.fli = bool(await asyncio.to_thread(_ensure_fli_running))
-        try:
-            await asyncio.wait_for(remote_mcp_manager.initialize(),10)
-        except Exception:
-            ops.record("degraded")
-        app.state.ready = True
+        from app.mcp.remote import remote_mcp_manager
+        await remote_mcp_manager.initialize()
+        logger.info("Remote MCP manager initialized successfully.")
+    except Exception as e:
+        logger.warning(f"Remote MCP startup initialization warning: {e}")
+
+    logger.info("Wayfarer Travel Agent API is ready for requests at http://127.0.0.1:8000")
+    try:
         yield
     finally:
-        app.state.ready = False
-        retention.cancel()
-        await asyncio.gather(retention, return_exceptions=True)
-        if app.state.probe is not None:
-            await asyncio.gather(app.state.probe, return_exceptions=True)
-        await asyncio.to_thread(service.close)
-        await remote_mcp_manager.close()
+        logger.info("Shutting down Wayfarer AI Travel Agent...")
+        try:
+            from app.mcp.remote import remote_mcp_manager
+            await remote_mcp_manager.close()
+            logger.info("Remote MCP connections closed.")
+        except Exception as e:
+            logger.warning(f"Error during remote MCP teardown: {e}")
+
         global _fli_proc
         if _fli_proc:
-            if _fli_proc.poll() is None:
-                _fli_proc.terminate()
             try:
-                await asyncio.to_thread(_fli_proc.wait, timeout=3)
-            except subprocess.TimeoutExpired:
-                _fli_proc.kill()
-                await asyncio.to_thread(_fli_proc.wait,timeout=3)
-            _fli_proc = None
+                _fli_proc.terminate()
+                _fli_proc.wait(timeout=3)
+                logger.info("Fli MCP server subprocess terminated.")
+            except Exception:
+                pass
 
 
 app = FastAPI(
@@ -138,14 +100,20 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-app.state.service_factory = lambda: Orchestrator(CoordinatorAgent())
-app.add_middleware(Boundary)
+# CORS Configuration - allow frontend dev server and production
 app.add_middleware(
-    CORSMiddleware, allow_origins=allowed_origins(), allow_credentials=False,
-    allow_methods=["GET", "POST", "DELETE"], allow_headers=["Authorization", "Content-Type"],
-    expose_headers=["X-Request-ID"],
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "http://localhost:3001",
+        "http://127.0.0.1:3001",
+        "*",
+    ],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
-app.include_router(session_router, prefix="/api/v1")
 
 # Top-level health routes (/health, /ready)
 app.include_router(health_router)
@@ -165,8 +133,11 @@ def root():
 app.include_router(api_v1_router)
 
 
-@app.exception_handler(HTTPException)
-@app.exception_handler(RequestValidationError)
-async def public_error(request: Request, exc: Exception):
-    status = exc.status_code if isinstance(exc, HTTPException) else 422
-    return error_response(status, request.state.request_id)
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    logger.exception(f"Unhandled exception on {request.method} {request.url}: {exc}")
+    return JSONResponse(
+        status_code=500,
+        content={"error": "InternalServerError", "message": str(exc)},
+    )
+

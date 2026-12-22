@@ -216,14 +216,13 @@ def test_fli_search_dates(fli_server_port_8001):
 # ---------------------------------------------------------------------------
 # 7. Provider Fallback when Fli is offline
 # ---------------------------------------------------------------------------
-def test_provider_fallback_when_fli_offline(offline_attempts, monkeypatch):
+def test_provider_fallback_when_fli_offline(fli_server_port_8001):
     """Verify FlightAgent falls back to OctoTrip when Fli fails or is offline."""
     agent = FlightAgent()
     agent.clear_cache()
 
     dep_date = (date.today() + timedelta(days=17)).strftime("%Y-%m-%d")
 
-    monkeypatch.setattr(remote_mcp_manager, "_tools_cache", {"fli_search_flights": object()})
     def mock_execute(agent_name, tool_name, arguments, user_confirmed=False):
         if tool_name.startswith("fli_") or tool_name == "fli":
             return {"success": False, "error": "Connection refused to Fli server on port 8001"}
@@ -290,12 +289,11 @@ def test_provider_fallback_when_fli_offline(offline_attempts, monkeypatch):
 # ---------------------------------------------------------------------------
 # 8. Both Flight Providers Unavailable Error Handling
 # ---------------------------------------------------------------------------
-def test_both_flight_providers_unavailable(offline_attempts, monkeypatch):
+def test_both_flight_providers_unavailable():
     """Verify that when both Fli and OctoTrip fail, an explicit error is returned without silent empty success."""
     agent = FlightAgent()
     agent.clear_cache()
 
-    monkeypatch.setattr(remote_mcp_manager, "_tools_cache", {"fli_search_flights": object()})
     def mock_fail(agent_name, tool_name, arguments, user_confirmed=False):
         return {"success": False, "error": f"Simulated provider outage for {tool_name}"}
 
@@ -389,3 +387,5 @@ def test_fli_separate_roundtrip_legs(fli_server_port_8001):
     # Verify return flights are sorted ascending by price
     return_prices = [float(f["price"]) for f in returning]
     assert return_prices == sorted(return_prices)
+
+

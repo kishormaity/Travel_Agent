@@ -33,11 +33,6 @@ class NormalizedTravelRequest(BaseModel):
 # ==============================================================================
 
 KNOWN_AIRPORTS: Dict[str, Tuple[str, str]] = {
-    "AMD": ("Ahmedabad", "India"),
-    "PNQ": ("Pune", "India"),
-    "LKO": ("Lucknow", "India"),
-    "IXC": ("Chandigarh", "India"),
-    "AGR": ("Agra", "India"),
     "DEL": ("Delhi", "India"),
     "BOM": ("Mumbai", "India"),
     "CCU": ("Kolkata", "India"),
@@ -50,8 +45,6 @@ KNOWN_AIRPORTS: Dict[str, Tuple[str, str]] = {
     "UDR": ("Udaipur", "India"),
     "JDH": ("Jodhpur", "India"),
     "COK": ("Kochi", "India"),
-    "KCZ": ("Kochi", "Japan"),
-    "CBG": ("Cambridge", "United Kingdom"),
     "VNS": ("Varanasi", "India"),
     "ATQ": ("Amritsar", "India"),
     "SXR": ("Srinagar", "India"),
@@ -81,11 +74,6 @@ KNOWN_AIRPORTS: Dict[str, Tuple[str, str]] = {
 }
 
 CITY_TO_AIRPORT: Dict[str, str] = {
-    "ahmedabad": "AMD",
-    "pune": "PNQ",
-    "lucknow": "LKO",
-    "chandigarh": "IXC",
-    "agra": "AGR",
     "delhi": "DEL",
     "new delhi": "DEL",
     "mumbai": "BOM",
@@ -261,6 +249,7 @@ def are_airports_equivalent(iata1: str, iata2: str) -> bool:
 
 
 AIRPORT_CODE_ALIASES: Dict[str, str] = {
+    "UDI": "UDR",  # UDI is Uberlandia, Brazil. In Indian queries for Udaipur, resolve to UDR
     "UDAIPUR": "UDR",
     "JODHPUR": "JDH",
     "JODHUR": "JDH",
@@ -271,48 +260,11 @@ AIRPORT_CODE_ALIASES: Dict[str, str] = {
 def resolve_airport_code(city_or_iata: str, context_hint: Optional[str] = None) -> Optional[str]:
     """
     Resolves a 3-letter IATA airport code from an airport code or city name.
+    Specifically guarantees Udaipur resolves to UDR and invalid codes like UDI are corrected to UDR.
     """
     if not city_or_iata:
         return None
     cleaned = city_or_iata.strip().upper()
-
-    explicit = re.search(r"\(([A-Z]{3})\)$", cleaned)
-    if "," in cleaned:
-        from babel import Locale
-        raw = cleaned[:explicit.start()] if explicit else cleaned
-        parts = [part.strip().casefold() for part in raw.split(",")]
-        countries = {k.casefold():v.casefold() for k,v in Locale.parse("en").territories.items() if len(k)==2}
-        countries.update(uk="united kingdom",usa="united states")
-        country = countries.get(parts[-1],parts[-1])
-        if len(parts)>2 and parts[1:-1] != ["kerala"]:
-            return None
-        if len(parts)>2 and (parts[0],country)!=("kochi","india"):
-            return None
-        match = next((k for k,(name,nation) in KNOWN_AIRPORTS.items()
-                      if name.casefold()==parts[0] and nation.casefold()==country),None)
-        if not match:
-            alias = CITY_TO_AIRPORT.get(parts[0])
-            if alias in KNOWN_AIRPORTS and KNOWN_AIRPORTS[alias][1].casefold()==country:
-                match = alias
-        if explicit and explicit[1] in KNOWN_AIRPORTS:
-            city, nation = KNOWN_AIRPORTS[explicit[1]]
-            if city.casefold()==parts[0] and nation.casefold()==country:
-                return explicit[1]
-        if explicit and explicit[1]!=match:
-            return None
-        return match
-    if explicit:
-        label = cleaned[:explicit.start()].strip()
-        if label and explicit[1] in KNOWN_AIRPORTS:
-            city = KNOWN_AIRPORTS[explicit[1]][0].upper()
-            if label != city and CITY_TO_AIRPORT.get(label.lower()) != explicit[1]:
-                return None
-        return explicit[1]
-    # GOA is Genoa. A city written as Goa maps to the domestic city default.
-    if cleaned == "GOA" and city_or_iata.strip() != "GOA":
-        return "GOI"
-    if re.fullmatch("[A-Z]{3}", cleaned):
-        return cleaned
 
     # Intercept known hallucinations and city names passed as codes
     if cleaned in AIRPORT_CODE_ALIASES:
@@ -327,13 +279,7 @@ def resolve_airport_code(city_or_iata: str, context_hint: Optional[str] = None) 
 
     city_lower = normalize_city_name(city_or_iata).lower()
     if city_lower in CITY_TO_AIRPORT:
-        code = CITY_TO_AIRPORT[city_lower]
-        if "," in cleaned and code in KNOWN_AIRPORTS:
-            qualifier = cleaned.rsplit(",", 1)[1].strip()
-            aliases = {"UK": "UNITED KINGDOM", "GB": "UNITED KINGDOM", "IN": "INDIA", "USA": "UNITED STATES"}
-            if aliases.get(qualifier, qualifier) != KNOWN_AIRPORTS[code][1].upper():
-                return None
-        return code
+        return CITY_TO_AIRPORT[city_lower]
 
     # Check typos
     city_typos = {

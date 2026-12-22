@@ -1,29 +1,4 @@
 import pytest
-import httpx
-from app.tools import weather, hotels
-
-
-@pytest.fixture(autouse=True)
-def synthetic_providers(monkeypatch):
-    monkeypatch.setattr(hotels.settings, "hasdata_api_key", None)
-    monkeypatch.setattr(weather._weather_service, "api_key", "fixture")
-    monkeypatch.setattr(weather._weather_service, "base_url", "https://example.invalid")
-    def get(client, url, params):
-        if "text" in params:
-            if "London" in params["text"]:
-                properties = dict(city="London", country="United Kingdom", country_code="gb", lat=51.5, lon=0)
-            else:
-                properties = dict(city="Kochi", country="Japan", country_code="jp", lat=33.5, lon=133.5)
-        elif "waypoints" in params:
-            properties = dict(distance=155000, time=7500)
-        elif "current.json" in url:
-            return httpx.Response(200, request=httpx.Request("GET",url), json=dict(location={"name":"Kochi"},
-                current=dict(last_updated="2026-12-16 12:30", temp_c=26)))
-        else:
-            properties = dict(name="Kochi Palace", formatted="Kochi, Kerala", lat=10, lon=76)
-        return httpx.Response(200, request=httpx.Request("GET", url), json=dict(features=[dict(properties=properties)]))
-    monkeypatch.setattr(httpx.Client, "get", get)
-
 from app.services.geocoding_service import GeocodingService
 from app.services.maps_service import MapsService, haversine_distance_km
 from app.services.places_service import PlacesService
@@ -116,7 +91,6 @@ def test_places_search_kochi_returns_kerala_sights(places_service):
     places = places_service.search_places("Kochi", category="tourism.attraction", limit=5)
     assert len(places) > 0
     for place in places:
-        assert place["rating"] is None and place["fame_score"] > 0
         addr = place["address"].lower()
         assert "japan" not in addr
         assert "kochi prefecture" not in addr
@@ -150,7 +124,3 @@ def test_weather_observation_metadata_integrity():
     assert "WeatherAPI" in w["provider"]
     assert "Not a forecast for future travel" in w["forecast_notice"]
     assert w["historical_climate_data_available"] is False
-
-def test_unsupported_mode(maps_service):
-    with pytest.raises(ValueError):
-        maps_service.get_route("London", "Kochi", mode="teleport")

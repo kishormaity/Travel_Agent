@@ -22,10 +22,9 @@ from __future__ import annotations
 
 import os
 import threading
-import time
 from typing import TYPE_CHECKING, Any
 
-from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
+from tenacity import retry, retry_if_not_exception_type, stop_after_attempt, wait_exponential
 
 from fli.search._concurrency import TokenBucketRateLimiter
 from fli.search.exceptions import (
@@ -121,11 +120,6 @@ def _ca_bundle_from_env() -> str | None:
     return None
 
 
-def _retryable(error: BaseException) -> bool:
-    return (isinstance(error, Exception) and not isinstance(error, SearchCertificateError)
-            and getattr(error, "status_code", None) not in (401, 403, 429))
-
-
 class Client:
     """HTTP client with built-in rate limiting, retry and user agent impersonation functionality.
 
@@ -190,11 +184,18 @@ class Client:
     # Request entry points
     # ------------------------------------------------------------------
 
-    # The predicate receives the wrapped error, including upstream status.
+    # A bad CA bundle path or an untrusted certificate is deterministic for
+    # a fixed environment — retrying the identical request three times with
+    # backoff before the user ever sees the actionable message just wastes
+    # their time, so SearchCertificateError is the one failure mode this
+    # decorator does not retry. retry_if_not_exception_type() sees the
+    # *wrapped* type here, not the raw curl exception: `except Exception`
+    # below always re-raises via `_wrap_request_error(...)` before this
+    # decorator's predicate ever runs.
     @retry(
         stop=stop_after_attempt(3),
         wait=wait_exponential(),
-        retry=retry_if_exception(_retryable),
+        retry=retry_if_not_exception_type(SearchCertificateError),
         reraise=True,
     )
     def get(self, url: str, **kwargs: Any) -> Response:
@@ -211,7 +212,7 @@ class Client:
     @retry(
         stop=stop_after_attempt(3),
         wait=wait_exponential(),
-        retry=retry_if_exception(_retryable),
+        retry=retry_if_not_exception_type(SearchCertificateError),
         reraise=True,
     )
     def post(self, url: str, **kwargs: Any) -> Response:
@@ -318,42 +319,6 @@ def _host_from_url(url: str) -> str:
         return urlparse(url).hostname or url
     except Exception:  # noqa: BLE001 — never let logging fail the request path
         return url
-
-
-class SingleFetch:
-    """One non-redirecting GET, sharing the normal client's session and limiter."""
-
-    single_fetch = True
-
-    def __init__(self, client: Client, deadline: float):
-        self.client = client
-        self.deadline = deadline
-        self.attempts = 0
-        self._lock = threading.Lock()
-
-    def remaining(self) -> float:
-        left = self.deadline - time.monotonic()
-        if not 0.001 <= left < float("inf"):
-            raise SearchTimeoutError("Flight verification deadline exceeded")
-        return min(left, REQUEST_TIMEOUT)
-
-    def get(self, url: str, **kwargs: Any) -> Response:
-        with self._lock:
-            if self.attempts:
-                raise SearchHTTPError("Flight request budget exhausted", status_code=429)
-            if not self.client._rate_limiter.acquire(timeout=self.remaining()):
-                raise SearchTimeoutError("Flight rate limiter deadline exceeded")
-            session = self.client._session()
-            kwargs.update(allow_redirects=False, timeout=self.remaining())
-            self.attempts += 1
-        try:
-            response = session.get(url, **kwargs)
-        except Exception as error:
-            raise _wrap_request_error("GET", url, error) from error
-        if not 200 <= response.status_code < 300:
-            raise SearchHTTPError("Flight HTTP failure", status_code=response.status_code)
-        self.remaining()
-        return response
 
 
 def get_client() -> Client:

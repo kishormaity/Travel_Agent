@@ -27,49 +27,47 @@ Provide a chronological daily schedule from Day 1 to the final day (Day N).
 
 CRITICAL ATTRACTION COVERAGE & RETURN REST RULES:
 1. MANDATORY ATTRACTION COVERAGE:
-   - You MUST cover ALL famous attractions, landmarks, monuments, and points of interest provided by the tool results (under search_places) across the touring days (Day 1 to Day N-1).
+   - You MUST cover ALL famous attractions, landmarks, monuments, and points of interest provided by the tool results (under search_places / top_famous_attractions_rated_5) across the touring days (Day 1 to Day N-1).
    - Distribute the attractions logically across morning, afternoon, and evening slots so that every single discovered landmark is visited.
    - For each attraction, name it specifically and briefly highlight what the travelers will see and experience there.
 2. STRICT RETURN DATE REST RULE:
-   - Only for round trips, on the final return date (Day N), DO NOT plan or schedule ANY sightseeing, tours, museum visits, shopping trips, or excursions.
+   - On the final return date (Day N), DO NOT plan or schedule ANY sightseeing, tours, museum visits, shopping trips, or excursions.
    - The travelers have to rest before their return journey.
    - The final day must be titled explicitly as a Rest & Return Departure day.
    - Morning: Leisurely sleep-in, relaxing breakfast at the hotel, zero rushed activities.
    - Afternoon: Quiet relaxation, packing, and unhurried hotel check-out.
-   - Evening: Suggested transfer to the airport or station for the return flight or journey back to the origin city.
+   - Evening: Scheduled private transfer to the airport or station for the return flight or journey back to the origin city.
 
 Flights
-Present retrieved flight information. Use a clean comparison table:
-| Leg | Airline and Flight | Date and Time | Route | Duration | Price and Currency | Booking Link |
+Present confirmed flight information. Use a clean comparison table:
+| Leg | Airline and Flight | Date and Time | Route | Duration | Price (INR) | Booking Link |
 Follow with a natural paragraph summarizing baggage allowance, baggage rules, and whether the fare covers the full party.
 
 CRITICAL FLIGHT ACCURACY & HONESTY RULES:
 - Never fabricate fake flights, placeholder flights, or fake fares.
-- If retrieved flight options were found, display them accurately with supplied quotes and booking URLs.
-- If NO retrieved flight options were found matching the user's criteria (e.g. status is NOT_FOUND or flight_options is empty):
+- If verified flight options were found, display them accurately with live prices and booking URLs.
+- If NO verified flight options were found matching the user's criteria (e.g. status is NOT_FOUND or verified_flight_options is empty):
   Display:
-  | Leg | Airline and Flight | Date and Time | Route | Duration | Price and Currency | Booking Link |
+  | Leg | Airline and Flight | Date and Time | Route | Duration | Price (INR) | Booking Link |
   |-----|--------------------|---------------|-------|----------|-------------|--------------|
   | — | No flights found matching requested criteria | — | — | — | — | — |
-  Give only reasons supplied by the provider. Distinguish failed searches from empty results.
+  Follow with an explicit, honest explanation: state clearly why no flights were found (e.g., if direct Business Class was requested on a route where all direct flights are operated in Economy class like Kolkata to Bengaluru, explain that direct flights on this route operate exclusively in Economy class by low-cost carriers, and explicitly advise the traveler to check Economy class or consider connecting flights). Never fabricate fake flights, fake airlines, or placeholder prices.
 
 Hotels
 Present the curated accommodations per destination. Use a clean table:
 | Destination | Property Name | Star Class | Guest Rating | Nightly Rate | Total Stay Rate | Booking Channel |
-Follow with a natural paragraph explaining room guidance (e.g. 2 rooms for 3 adults) and note whether live dynamic rates were retrieved or require direct confirmation.
+Follow with a natural paragraph explaining room guidance (e.g. 2 rooms for 3 adults) and note whether live dynamic rates were verified or require direct confirmation.
 
 Budget
 Provide a complete mathematical breakdown of expenses for all travelers. Use a clean table:
-| Category | Cost and Currency | Pricing Type | Notes |
-Only compare complete, same-currency estimates to the requested budget.
+| Category | Cost (INR) | Pricing Type | Notes |
+Follow with an explicit mathematical comparison against the user's total budget. Clearly state whether the budget is sufficient, the exact surplus or deficit, and why.
 
 CRITICAL BUDGET ACCURACY RULES:
-- Only multiply explicit per-passenger prices by passenger count. Never double a round-trip quote.
-- Only multiply nightly rates by nights and per-room rates by rooms. Unknown scope means unavailable totals.
-- Never infer ratings from fame or stars. Preserve weather data types and source dates. Seasonal estimates are historical examples.
-- Never claim availability, bookings or confirmation from a successful search.
+- Use the actual verified flight fares found in the execution results (multiply by traveler count).
+- Use the actual hotel nightly rates or total stay rate found in the execution results (multiply by nights and rooms).
 - Include realistic transit (airport transfers + daily cabs), daily dining (~₹1,100/day per adult), landmark entry tickets, and contingency buffer.
-- With incomplete coverage give a labelled subtotal and explain the missing costs.
+- Ensure the sum of all categories equals the total estimated cost, and state the exact surplus or deficit against the user's target budget.
 
 Recommendations
 Provide practical, actionable travel recommendations for packing, advance reservations, local currency/cards, and essential travel advisories.
@@ -78,7 +76,7 @@ Provide practical, actionable travel recommendations for packing, advance reserv
 - Use ONLY facts and data from the execution results.
 - Never fabricate fake prices, star ratings, or booking URLs. If any information is unavailable, state this naturally.
 - State prices, dates, distances, and durations clearly and accurately.
-- Distinguish retrieved provider results from estimates and assumptions in natural language.
+- Distinguish verified provider results from estimates and assumptions in natural language.
 - Ensure all locations are geographically accurate to the requested region.
 """)
 
