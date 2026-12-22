@@ -181,8 +181,9 @@ export function HeroPlanner() {
   // Professional Interactive Calendar System State
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
   const [activeDateField, setActiveDateField] = useState<"going" | "return">("going");
-  const [viewYear, setViewYear] = useState(() => new Date().getFullYear());
-  const [viewMonth, setViewMonth] = useState(() => new Date().getMonth());
+  // openDatePicker sets the user's local calendar view before it is shown.
+  const [viewYear, setViewYear] = useState(0);
+  const [viewMonth, setViewMonth] = useState(0);
 
   const originRef = useRef<HTMLDivElement>(null);
   const destinationRef = useRef<HTMLDivElement>(null);
@@ -348,8 +349,8 @@ export function HeroPlanner() {
     }
   };
 
-  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
-  const firstDayIndex = new Date(viewYear, viewMonth, 1).getDay(); // 0 is Sunday
+  const daysInMonth = isDatePickerOpen ? new Date(viewYear, viewMonth + 1, 0).getDate() : 0;
+  const firstDayIndex = isDatePickerOpen ? new Date(viewYear, viewMonth, 1).getDay() : 0;
 
   const isPastDate = (day: number) => {
     if (!todayStr) return true;
