@@ -48,13 +48,12 @@ def search_flights(
         )
         all_flights = res_dict.get("all_flights", [])
         notice = res_dict.get("notice") or "No flights found matching requested criteria."
-        if not all_flights:
-            return ToolResult(
-                success=True,
-                data=[],
-                metadata={"notice": notice, "status": "NOT_FOUND"}
-            )
-        return ToolResult(success=True, data=all_flights)
+        return ToolResult(
+            success=res_dict["success"], data=all_flights,
+            error=None if res_dict["success"] else notice,
+            metadata={"legs": res_dict["legs"], "status": res_dict["status"],
+                      "notice": res_dict.get("notice")},
+        )
 
     res = agent.execute(
         departure_iata=departure_iata,
@@ -70,14 +69,13 @@ def search_flights(
         currency=currency,
         **kwargs,
     )
-    if not res.flights:
-        notice = res.summary or "No flights found matching requested criteria."
-        return ToolResult(
-            success=True,
-            data=[],
-            metadata={"notice": notice, "status": "NOT_FOUND"}
-        )
-    return ToolResult(success=True, data=res.flights)
+    from app.agents.flight.agent import _leg_outcome
+    leg = _leg_outcome(res)
+    return ToolResult(
+        success=res.success, data=res.flights, error=res.error,
+        metadata={"legs": {"outbound": leg}, "status": leg["status"],
+                  "notice": res.summary if not res.flights else None},
+    )
 
 
 @tool

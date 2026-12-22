@@ -168,6 +168,10 @@ async def create_trip(payload: CreateTripRequest):
         execution_plan=execution_plan,
         trip_id=trip_id,
     )
+    structured["flight_request"] = {
+        "origin": payload.origin, "destination": payload.destination,
+        "round_trip": trip_type_label == "round-trip",
+    }
     profiler.mark("structured_extraction")
 
     if not structured or (not structured.get("destinations") and not structured.get("itinerary") and not structured.get("flights") and not final_response):

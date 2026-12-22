@@ -35,6 +35,7 @@ def extract_structured_trip_data(
     duration, travelers count, and budget.
     """
     flights: list[dict[str, Any]] = []
+    flight_outcomes = {}
     hotels: list[dict[str, Any]] = []
     routes: list[dict[str, Any]] = []
     weather: list[dict[str, Any]] = []
@@ -51,6 +52,9 @@ def extract_structured_trip_data(
 
             # Flights
             if "flight" in tool:
+                metadata = res.get("metadata") if isinstance(res, dict) else getattr(res, "metadata", None)
+                for direction, leg in (metadata or {}).get("legs", {}).items():
+                    flight_outcomes[direction] = dict(leg)
                 raw_data = None
                 if hasattr(res, "data"):
                     raw_data = res.data
@@ -293,15 +297,27 @@ def extract_structured_trip_data(
             return float("inf")
 
     # Reject any invalid or zero-priced flights
-    flights = [f for f in flights if _flight_price(f) != float("inf")]
-
-    # Enforce non-stop / direct filter if user explicitly requested it
     is_non_stop_requested = bool(re.search(r"\b(non[- ]?stop|direct)\b", user_goal, re.IGNORECASE))
-    if is_non_stop_requested:
-        flights = [f for f in flights if f.get("stops", 0) == 0 and f.get("is_direct", True) is not False]
+    accepted = []
+    for flight in flights:
+        direction = "return" if flight.get("direction") == "return" else "outbound"
+        if _flight_price(flight) == float("inf"):
+            reason = "price"
+        elif is_non_stop_requested and (flight.get("stops", 0) != 0 or flight.get("is_direct") is False):
+            reason = "stops"
+        else:
+            accepted.append(flight)
+            continue
+        leg = flight_outcomes.setdefault(direction, {})
+        leg["status"] = "FILTERED"
+        leg.setdefault("reasons", []).append(reason)
+    flights = accepted
 
     outbound_flights = [f for f in flights if f.get("direction") != "return"]
     return_flights = [f for f in flights if f.get("direction") == "return"]
+    for direction, offers in (("outbound", outbound_flights), ("return", return_flights)):
+        if offers:
+            flight_outcomes.setdefault(direction, {})["status"] = "FOUND"
     outbound_flights.sort(key=_flight_price)
     return_flights.sort(key=_flight_price)
 
@@ -341,14 +357,11 @@ def extract_structured_trip_data(
             f"Found {len(flights)} verified flight options sorted in ascending order of price.\n\n"
             f"Lowest Fare Highlight: {lowest_f.get('airline')} ({lowest_f.get('flight_number')}) at ₹{float(lowest_f.get('price', 0)):,.2f} INR.\n\n"
             f"{flights_table}\n\n"
-            f"All flights include cabin baggage allowance. Live fares verified via Google Flights MCP."
         )
     elif not flights and not canonical_sections.get("flights"):
         canonical_sections["flights"] = (
             "### Flight Options\n\n"
-            "**No verified flights found matching your exact search filters.**\n\n"
-            "> **Recommendation:** Direct non-stop service on many domestic routes is operated exclusively in Economy class (e.g. IndiGo, Akasa Air, Air India Express). "
-            "Please check Economy class for direct flights, or select 'Any Stops' to view connecting itineraries."
+            "No verified flight options to display."
         )
 
     # 5. Hotels handling (no fake data, sort lowest price on top)
@@ -555,9 +568,10 @@ def extract_structured_trip_data(
         "status": "Verified Plan",
         "overview": overview_text,
         "itinerary": itinerary_days,
-        "trip_type": "roundtrip" if return_flights else "oneway",
+        "trip_type": "roundtrip" if return_flights or "return" in flight_outcomes else "oneway",
         "flights": flights,
         "outbound_flights": outbound_flights,
+        "flight_outcomes": flight_outcomes,
         "return_flights": return_flights,
         "hotels": hotels,
         "routes": routes,

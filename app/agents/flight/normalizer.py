@@ -273,18 +273,8 @@ def _parse_baggage_str(baggage_raw: Any) -> tuple[str, str, str]:
     if baggage_raw is not None and str(baggage_raw).strip():
         b_str = str(baggage_raw).strip()
         b_lower = b_str.lower()
-        if "15" in b_lower:
-            cabin = "7 kg cabin baggage included"
-            checked = "15 kg checked baggage included"
-        elif "no checked" in b_lower or "0 kg" in b_lower or (("cabin only" in b_lower or "cabin baggage only" in b_lower) and "checked" not in b_lower):
-            cabin = "7 kg cabin baggage included"
-            checked = "0 kg (No checked bag included)"
-        elif "checked" in b_lower:
-            cabin = "7 kg cabin baggage included"
-            checked = b_str
-        else:
-            cabin = b_str
-            checked = "Checked baggage policy depends on airline fare rules"
+        cabin = b_str if "cabin" in b_lower else "Cabin baggage allowance unverified"
+        checked = b_str if "checked" in b_lower else "Checked baggage allowance unverified"
         return b_str, cabin, checked
     return "Baggage information unavailable", "Cabin baggage allowance unverified", "Checked baggage allowance unverified"
 
@@ -881,24 +871,13 @@ def normalize_fli_flight(
     clean_cabin = str(detected_cabin).strip().upper() if detected_cabin else "ECONOMY"
     if "BUSINESS" in clean_cabin:
         fare_type = "Business Class"
-        cabin_baggage = "Cabin baggage (up to 10kg) included"
-        checked_baggage = "Checked baggage (2 pieces up to 35kg) included"
-        baggage = "Checked baggage (35kg) + Cabin baggage (10kg) included"
     elif "FIRST" in clean_cabin:
         fare_type = "First Class"
-        cabin_baggage = "Cabin baggage (up to 12kg) included"
-        checked_baggage = "Checked baggage (up to 40kg) included"
-        baggage = "Checked baggage (40kg) + Cabin baggage (12kg) included"
     elif "PREMIUM" in clean_cabin:
         fare_type = "Premium Economy"
-        cabin_baggage = "Cabin baggage (up to 7kg) included"
-        checked_baggage = "Checked baggage (up to 20kg) included"
-        baggage = "Checked baggage (20kg) + Cabin baggage (7kg) included"
     else:
         fare_type = "Economy"
-        cabin_baggage = "Cabin baggage (up to 7kg) included"
-        checked_baggage = "Checked baggage (up to 15kg) included"
-        baggage = "15kg checked + 7kg cabin baggage included"
+    baggage, cabin_baggage, checked_baggage = _parse_baggage_str(item.get("baggage"))
 
     return NormalizedFlightOffer(
         provider="fli",

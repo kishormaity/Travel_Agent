@@ -209,7 +209,15 @@ export interface LatencyBreakdown {
   concurrency_speedup?: string;
 }
 
+export interface FlightOutcome {
+  status: "FOUND" | "ERROR" | "FILTERED" | "NOT_FOUND";
+  reasons?: string[];
+  attempts?: { provider: string; status: string; reasons: string[] }[];
+}
+
 export interface TripData {
+  flight_request?: { origin?: string; destination?: string; round_trip: boolean };
+  flight_outcomes?: Partial<Record<"outbound" | "return", FlightOutcome>>;
   trip_id: string;
   title: string;
   destination_summary: string;
