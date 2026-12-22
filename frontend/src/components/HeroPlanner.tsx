@@ -20,7 +20,7 @@ import {
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
-import { useTripStore } from "../store/useTripStore";
+import { formComplete, localToday, useTripStore } from "../store/useTripStore";
 
 const CABIN_OPTIONS = [
   {
@@ -181,8 +181,8 @@ export function HeroPlanner() {
   // Professional Interactive Calendar System State
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
   const [activeDateField, setActiveDateField] = useState<"going" | "return">("going");
-  const [viewYear, setViewYear] = useState(2026);
-  const [viewMonth, setViewMonth] = useState(10); // 0-indexed: 10 = November
+  const [viewYear, setViewYear] = useState(() => new Date().getFullYear());
+  const [viewMonth, setViewMonth] = useState(() => new Date().getMonth());
 
   const originRef = useRef<HTMLDivElement>(null);
   const destinationRef = useRef<HTMLDivElement>(null);
@@ -192,8 +192,18 @@ export function HeroPlanner() {
   const datePickerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    setTodayStr(new Date().toISOString().split("T")[0]);
+    let timer: ReturnType<typeof setTimeout>;
+    function refreshToday() {
+      setTodayStr(localToday());
+      const midnight = new Date();
+      midnight.setHours(24, 0, 0, 0);
+      timer = setTimeout(refreshToday, midnight.getTime() - Date.now());
+    }
+    refreshToday();
+    return () => clearTimeout(timer);
+  }, []);
 
+  useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       const target = e.target as Node;
       if (originRef.current && !originRef.current.contains(target)) {
@@ -256,13 +266,10 @@ export function HeroPlanner() {
   });
 
   const handleStartDateChange = (val: string) => {
+    if (val && val < localToday()) return;
     setFormError(null);
-    let newEnd = formState.endDate;
-    let newDays = formState.days;
-
-    if (newEnd && newEnd < val) {
-      newEnd = val;
-    }
+    const newEnd = val && formState.endDate >= val ? formState.endDate : "";
+    let newDays = 0;
     if (val && newEnd) {
       const diff = Math.round(
         (new Date(newEnd).getTime() - new Date(val).getTime()) / (1000 * 60 * 60 * 24)
@@ -279,8 +286,9 @@ export function HeroPlanner() {
   };
 
   const handleEndDateChange = (val: string) => {
+    if (val && (val < localToday() || val < formState.startDate)) return;
     setFormError(null);
-    let newDays = formState.days;
+    let newDays = 0;
     if (formState.startDate && val) {
       const diff = Math.round(
         (new Date(val).getTime() - new Date(formState.startDate).getTime()) / (1000 * 60 * 60 * 24)
@@ -304,7 +312,10 @@ export function HeroPlanner() {
     setIsStopsOpen(false);
     setIsTravellersOpen(false);
 
-    const targetDate = field === "return" && formState.endDate ? formState.endDate : formState.startDate;
+    const today = localToday();
+    setTodayStr(today);
+    const selected = field === "return" && formState.endDate ? formState.endDate : formState.startDate;
+    const targetDate = selected >= today ? selected : today;
     if (targetDate) {
       const parts = targetDate.split("-").map(Number);
       if (parts[0] && parts[1]) {
@@ -341,7 +352,7 @@ export function HeroPlanner() {
   const firstDayIndex = new Date(viewYear, viewMonth, 1).getDay(); // 0 is Sunday
 
   const isPastDate = (day: number) => {
-    if (!todayStr) return false;
+    if (!todayStr) return true;
     const formattedMonth = String(viewMonth + 1).padStart(2, "0");
     const formattedDay = String(day).padStart(2, "0");
     const cellDateStr = `${viewYear}-${formattedMonth}-${formattedDay}`;
@@ -375,6 +386,7 @@ export function HeroPlanner() {
     const formattedDay = String(day).padStart(2, "0");
     const cellDateStr = `${viewYear}-${formattedMonth}-${formattedDay}`;
 
+    if (cellDateStr < localToday()) return;
     if (activeDateField === "going") {
       handleStartDateChange(cellDateStr);
       setActiveDateField("return");
@@ -390,7 +402,7 @@ export function HeroPlanner() {
   };
 
   const handlePresetDays = (numDays: number) => {
-    if (!formState.startDate) return;
+    if (formState.startDate < localToday()) return;
     const [y, m, d] = formState.startDate.split("-").map(Number);
     const startObj = new Date(y, m - 1, d);
     const endObj = new Date(startObj);
@@ -449,7 +461,7 @@ export function HeroPlanner() {
 
   const handlePassengerChange = (field: "adults" | "children" | "infants", val: number) => {
     const updated = {
-      adults: field === "adults" ? val : formState.adults || 1,
+      adults: field === "adults" ? val : formState.adults,
       children: field === "children" ? val : formState.children || 0,
       infants: field === "infants" ? val : formState.infants || 0,
     };
@@ -464,7 +476,6 @@ export function HeroPlanner() {
     setFormError(null);
     updateFormState({
       destination: place.name,
-      budget: formState.budget || place.suggestedBudget,
     });
   };
 
@@ -493,6 +504,11 @@ export function HeroPlanner() {
     // 4. Validate Return Date (Required)
     if (!formState.endDate) {
       setFormError("Return date is required. Please choose a return date from the calendar.");
+      return;
+    }
+
+    if (formState.startDate < localToday()) {
+      setFormError("Choose a departure date today or later.");
       return;
     }
 
@@ -532,11 +548,10 @@ export function HeroPlanner() {
     planTrip();
   };
 
-  const totalTravellers =
-    (formState.adults || 1) + (formState.children || 0) + (formState.infants || 0);
+  const totalTravellers = formState.adults + formState.children + formState.infants;
 
   const passengerSummary = [
-    `${formState.adults || 1} Adult${(formState.adults || 1) > 1 ? "s" : ""}`,
+    formState.adults ? `${formState.adults} Adult${formState.adults > 1 ? "s" : ""}` : null,
     (formState.children || 0) > 0
       ? `${formState.children} Child${(formState.children || 0) > 1 ? "ren" : ""}`
       : null,
@@ -548,10 +563,10 @@ export function HeroPlanner() {
     .join(", ");
 
   const currentCabin =
-    CABIN_OPTIONS.find((c) => c.id === (formState.cabinClass || "ECONOMY")) || CABIN_OPTIONS[0];
+    CABIN_OPTIONS.find((c) => c.id === formState.cabinClass);
 
   const currentStops =
-    STOPS_OPTIONS.find((s) => s.id === (formState.maxStops || "ANY")) || STOPS_OPTIONS[0];
+    STOPS_OPTIONS.find((s) => s.id === formState.maxStops);
 
   return (
     <section className="relative bg-[#FAF9F6] pt-10 pb-36 sm:pt-14 sm:pb-48 border-b border-stone-200/60">
@@ -766,7 +781,6 @@ export function HeroPlanner() {
                             onClick={() => {
                               updateFormState({
                                 destination: place.label,
-                                budget: formState.budget || place.suggestedBudget,
                               });
                               setDestinationSearch("");
                               setIsDestinationOpen(false);
@@ -835,6 +849,7 @@ export function HeroPlanner() {
                   <input
                     type="date"
                     required
+                    min={todayStr}
                     value={formState.startDate}
                     onChange={(e) => handleStartDateChange(e.target.value)}
                     className="sr-only"
@@ -875,6 +890,7 @@ export function HeroPlanner() {
                   <input
                     type="date"
                     required
+                    min={formState.startDate > todayStr ? formState.startDate : todayStr}
                     value={formState.endDate}
                     onChange={(e) => handleEndDateChange(e.target.value)}
                     className="sr-only"
@@ -1021,7 +1037,7 @@ export function HeroPlanner() {
                     {/* Footer: Summary and Done */}
                     <div className="mt-3 pt-2.5 border-t border-stone-100 flex items-center justify-between">
                       <div className="text-[11px] text-stone-700 font-medium">
-                        <span className="font-bold text-[#1B4332]">{formState.days} Days</span>
+                        <span className="font-bold text-[#1B4332]">{formState.days ? `${formState.days} Days` : "Select dates"}</span>
                         <span className="text-stone-400 mx-1">•</span>
                         <span>{formState.startDate} → {formState.endDate}</span>
                       </div>
@@ -1048,7 +1064,7 @@ export function HeroPlanner() {
                     <span>Travellers <span className="text-rose-500 font-bold">*</span></span>
                   </span>
                   <span className="text-[10px] text-emerald-800 font-bold bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200/60">
-                    {totalTravellers} Pax
+                    {totalTravellers > 0 && `${totalTravellers} Pax`}
                   </span>
                 </label>
 
@@ -1067,7 +1083,7 @@ export function HeroPlanner() {
                   }`}
                 >
                   <span className="truncate font-semibold text-xs sm:text-sm text-stone-800">
-                    {passengerSummary}
+                    {passengerSummary || "Select Travellers"}
                   </span>
                   <ChevronDown
                     className={`h-4 w-4 text-stone-500 shrink-0 ml-1 transition-transform duration-200 ${
@@ -1097,22 +1113,22 @@ export function HeroPlanner() {
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
-                          disabled={(formState.adults || 1) <= 1}
+                          disabled={formState.adults === 0}
                           onClick={() =>
-                            handlePassengerChange("adults", Math.max(1, (formState.adults || 1) - 1))
+                            handlePassengerChange("adults", Math.max(0, formState.adults - 1))
                           }
                           className="h-8 w-8 rounded-lg border border-stone-200 bg-stone-50 flex items-center justify-center text-stone-700 hover:bg-stone-100 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
                         >
                           <Minus className="h-3.5 w-3.5" />
                         </button>
                         <span className="w-5 text-center text-sm font-bold text-stone-900">
-                          {formState.adults || 1}
+                          {formState.adults}
                         </span>
                         <button
                           type="button"
-                          disabled={(formState.adults || 1) >= 9}
+                          disabled={formState.adults >= 9}
                           onClick={() =>
-                            handlePassengerChange("adults", Math.min(9, (formState.adults || 1) + 1))
+                            handlePassengerChange("adults", Math.min(9, formState.adults + 1))
                           }
                           className="h-8 w-8 rounded-lg border border-stone-200 bg-stone-50 flex items-center justify-center text-stone-700 hover:bg-stone-100 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
                         >
@@ -1212,7 +1228,7 @@ export function HeroPlanner() {
                     <span>Cabin Class <span className="text-rose-500 font-bold">*</span></span>
                   </span>
                   <span className="text-[10px] text-stone-500 font-medium">
-                    {currentCabin.badge}
+                    {currentCabin?.badge}
                   </span>
                 </label>
 
@@ -1230,7 +1246,7 @@ export function HeroPlanner() {
                   }`}
                 >
                   <span className="truncate font-semibold text-xs sm:text-sm text-stone-800">
-                    {currentCabin.label}
+                    {currentCabin?.label ?? "Select Cabin Class"}
                   </span>
                   <ChevronDown
                     className={`h-4 w-4 text-stone-500 shrink-0 ml-1 transition-transform duration-200 ${
@@ -1246,7 +1262,7 @@ export function HeroPlanner() {
                       Select Travel Class
                     </div>
                     {CABIN_OPTIONS.map((opt) => {
-                      const isSelected = (formState.cabinClass || "ECONOMY") === opt.id;
+                      const isSelected = formState.cabinClass === opt.id;
                       return (
                         <button
                           key={opt.id}
@@ -1300,7 +1316,7 @@ export function HeroPlanner() {
                     <span>Flight Stops <span className="text-rose-500 font-bold">*</span></span>
                   </span>
                   <span className="text-[10px] text-stone-500 font-medium">
-                    {currentStops.badge}
+                    {currentStops?.badge}
                   </span>
                 </label>
 
@@ -1318,7 +1334,7 @@ export function HeroPlanner() {
                   }`}
                 >
                   <span className="truncate font-semibold text-xs sm:text-sm text-stone-800">
-                    {currentStops.label}
+                    {currentStops?.label ?? "Select Stops"}
                   </span>
                   <ChevronDown
                     className={`h-4 w-4 text-stone-500 shrink-0 ml-1 transition-transform duration-200 ${
@@ -1334,7 +1350,7 @@ export function HeroPlanner() {
                       Routing & Layovers
                     </div>
                     {STOPS_OPTIONS.map((opt) => {
-                      const isSelected = (formState.maxStops || "ANY") === opt.id;
+                      const isSelected = formState.maxStops === opt.id;
                       return (
                         <button
                           key={opt.id}
@@ -1394,11 +1410,11 @@ export function HeroPlanner() {
                   min="5000"
                   max="10000000"
                   required
-                  value={formState.budget || ""}
+                  value={formState.budget ?? ""}
                   onChange={(e) =>
-                    updateFormState({ budget: parseFloat(e.target.value) || 0 })
+                    updateFormState({ budget: e.target.value === "" ? null : e.target.valueAsNumber })
                   }
-                  placeholder="90000"
+                  placeholder="Enter budget"
                   className="w-full h-11 px-3 text-sm text-stone-900 bg-stone-50/60 border border-stone-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1B4332]/20 focus:border-[#1B4332] transition-all font-medium"
                 />
               </div>
@@ -1408,7 +1424,7 @@ export function HeroPlanner() {
             <div className="pt-2">
               <button
                 type="submit"
-                disabled={isLoading}
+                disabled={isLoading || !formComplete(formState, todayStr)}
                 className="w-full h-12 px-6 bg-[#1B4332] hover:bg-[#2D6A4F] text-white text-base font-semibold rounded-xl flex items-center justify-center gap-2 shadow-sm transition-all duration-150 disabled:opacity-75 cursor-pointer"
               >
                 {isLoading ? (

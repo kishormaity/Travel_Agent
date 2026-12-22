@@ -14,11 +14,23 @@ export interface TripFormState {
   adults: number;
   children: number;
   infants: number;
-  cabinClass: "ECONOMY" | "PREMIUM_ECONOMY" | "BUSINESS" | "FIRST";
-  maxStops: "ANY" | "NON_STOP" | "ONE_STOP" | "TWO_PLUS_STOPS";
-  budget: number;
+  cabinClass: "" | "ECONOMY" | "PREMIUM_ECONOMY" | "BUSINESS" | "FIRST";
+  maxStops: "" | "ANY" | "NON_STOP" | "ONE_STOP" | "TWO_PLUS_STOPS";
+  budget: number | null;
   currency: string;
   tripType: "roundtrip" | "oneway";
+}
+
+export function localToday() {
+  const now = new Date();
+  return [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
+}
+
+export function formComplete(form: TripFormState, today: string) {
+  return Boolean(form.origin.trim() && form.destination.trim() && today &&
+    form.startDate >= today && form.endDate >= form.startDate &&
+    form.adults >= 1 && form.cabinClass && form.maxStops &&
+    form.budget !== null && form.budget > 0);
 }
 
 interface TripStoreState {
@@ -49,18 +61,18 @@ export const useTripStore = create<TripStoreState>((set, get) => ({
   errorMessage: null,
   formState: {
     destination: "",
-    origin: "Delhi (DEL)",
-    dates: "2026-11-20 – 2026-11-27",
-    startDate: "2026-11-20",
-    endDate: "2026-11-27",
-    days: 7,
-    travelers: 1,
-    adults: 1,
+    origin: "",
+    dates: "",
+    startDate: "",
+    endDate: "",
+    days: 0,
+    travelers: 0,
+    adults: 0,
     children: 0,
     infants: 0,
-    cabinClass: "ECONOMY",
-    maxStops: "ANY",
-    budget: 90000,
+    cabinClass: "",
+    maxStops: "",
+    budget: null,
     currency: "INR",
     tripType: "roundtrip",
   },
@@ -92,6 +104,7 @@ export const useTripStore = create<TripStoreState>((set, get) => ({
 
   planTrip: async () => {
     const { formState } = get();
+    if (!formComplete(formState, localToday()) || formState.budget === null) return;
     set({
       isLoading: true,
       progressEvents: [],
@@ -100,20 +113,14 @@ export const useTripStore = create<TripStoreState>((set, get) => ({
     });
 
     try {
-      let days = formState.days || 7;
-      const matchDays = formState.dates.match(/(\d+)\s*days?/i);
-      if (matchDays) {
-        days = parseInt(matchDays[1], 10);
-      }
-
-      const totalTravelers = (formState.adults || 1) + (formState.children || 0) + (formState.infants || 0);
+      const totalTravelers = formState.adults + formState.children + formState.infants;
       const result = await planTripWithApi(
         {
           destination: formState.destination,
           origin: formState.origin,
           startDate: formState.startDate,
           endDate: formState.tripType === "roundtrip" ? formState.endDate : undefined,
-          days: days,
+          days: formState.days,
           travelers: totalTravelers,
           adults: formState.adults,
           children: formState.children,
